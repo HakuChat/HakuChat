@@ -23,4 +23,4 @@ Thanks for helping. Small contributions are welcome: a new scene, a character, a
 3. If it touches calls, test a real call and say what you tested and on what device.
 4. Describe what changed and why, and what you couldn't test.
 
-By contributing you agree your work is released under the MIT licence.
+Everyone taking part is expected to follow the [Code of Conduct](CODE_OF_CONDUCT.md). By contributing you agree your work is released under the MIT licence.
