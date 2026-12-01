@@ -3,13 +3,18 @@ import json
 import os
 import sys
 import time
+from collections import deque
 from pathlib import Path
 from urllib.parse import urlsplit
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSMsgType, web
 
 ROOT = Path(__file__).resolve().parent
+STARTED = time.monotonic()  # gateway uptime for /api/health
+# Set HARU_SEGMENT_LOG=1 to log AnswerSegmenter boundaries to stderr (see the class below).
+SEGMENT_LOG = os.getenv("HARU_SEGMENT_LOG") == "1"
 MODEL = os.getenv("HARU_TEXT_MODEL", "lfm3:1.7b-q4_K_M")
+VOICE_MODEL = os.getenv("HARU_MODEL", "haru-4b:q8_0")  # same default as Start-Haru.ps1 / start.sh
 DEBRIEF_MODEL = os.getenv("HARU_DEBRIEF_MODEL", MODEL)
 # The address your phone opens, e.g. "my-pc.tailnet-name.ts.net:8844". Empty = this PC only.
 def saved_phone_host():
@@ -34,12 +39,37 @@ OLLAMA_URL = os.getenv("HARU_OLLAMA_URL", "http://127.0.0.1:11434")
 VOICE_URL = os.getenv("HARU_VOICE_URL", "http://127.0.0.1:8842")
 
 
+# Cheap per-IP throttle (single-user gateway; Tailscale Serve proxies everything
+# through 127.0.0.1, so in practice this is one shared bucket — which is the
+# intended effect here). Limits are deliberately generous: a person tapping the
+# phone cannot hit 30 chats a minute by accident, and 10 call starts a minute
+# covers the client's one retry. Health is never throttled: it is the diagnostic
+# you reach for when something else looks stuck.
+_RATE_WINDOW = 60.0
+_RATE_LIMITS = {"/api/chat": 30, "/v1/dialogue": 10}
+_RATE_BUCKETS = {}  # (remote, path) -> deque of monotonic timestamps, in memory only
+
+
+def _rate_limited(request, path):
+    now = time.monotonic()
+    bucket = _RATE_BUCKETS.setdefault((request.remote or "?", path), deque())
+    while bucket and bucket[0] <= now - _RATE_WINDOW:
+        bucket.popleft()
+    if len(bucket) >= _RATE_LIMITS[path]:
+        return True
+    bucket.append(now)
+    return False
+
+
 @web.middleware
 async def guard(request, handler):
     if request.host not in {PHONE, f"127.0.0.1:{PORT}", f"localhost:{PORT}"} - {""}:
         print(f"Refused a request for {request.host!r}. If that is your phone's address, "
               "put it in .haru/phone-host.txt (see README) and restart.", file=sys.stderr, flush=True)
         raise web.HTTPForbidden(text="This address is not set up. See the PC's .haru/app.log.")
+    if request.path in _RATE_LIMITS and _rate_limited(request, request.path):
+        raise web.HTTPTooManyRequests(text="Too many requests. Wait a minute and try again.",
+                                      headers={"Retry-After": "60"})
     origin = request.headers.get("Origin")
     if origin and urlsplit(origin).netloc != request.host:
         raise web.HTTPForbidden()
@@ -47,7 +77,17 @@ async def guard(request, handler):
     if request.method == "POST" and request.content_type != expected_type:
         raise web.HTTPUnsupportedMediaType()
     response = await handler(request)
-    response.headers["Cache-Control"] = "no-store"
+    # Cache headers: API and call traffic must never be cached (no-store), but
+    # the static app shell has to be cacheable or the service worker cannot
+    # precache it (the Cache API refuses no-store responses) and PWA install
+    # fails. sw.js itself is never cached long, so updates reach the phone.
+    if request.path == "/sw.js":
+        response.headers["Cache-Control"] = "no-cache"
+    elif request.path in {"/", "/index.html", "/app.js", "/capture.js", "/mascot.js",
+                          "/manifest.json"} or request.path.startswith("/media/"):
+        response.headers["Cache-Control"] = "public, max-age=3600"
+    else:
+        response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["X-Content-Type-Options"] = "nosniff"
     return response
@@ -55,19 +95,98 @@ async def guard(request, handler):
 
 async def warm_chat(request):
     # Start loading while the user reads the screen or types the first message.
+    # An empty message list is a real warm-up, not a no-op: Ollama answers it with
+    # 200 and done_reason "load", which loads the model into memory. The result is
+    # reported back instead of swallowed, so a dead Ollama shows up here (and in
+    # /api/health) instead of surfacing later as a slow first chat. The client
+    # ignores the body and any error, so this stays compatible with app.js.
     now = time.monotonic()
-    if now >= request.app["warm_after"][0]:
-        request.app["warm_after"][0] = now + 180
-        try:
-            async with request.app["client"].post(OLLAMA_URL + "/api/chat", json={
-                "model": MODEL, "messages": [], "stream": False, "keep_alive": "10m",
-                "options": {"num_ctx": 4096}
-            }) as response:
-                response.raise_for_status()
-        except (ClientError, TimeoutError):
-            request.app["warm_after"][0] = 0
-            raise web.HTTPServiceUnavailable()
-    return web.json_response({})
+    if now < request.app["warm_after"][0]:
+        return web.json_response({"ok": True, "detail": "already warm", "model": MODEL})
+    request.app["warm_after"][0] = now + 180
+    try:
+        async with request.app["client"].post(OLLAMA_URL + "/api/chat", json={
+            "model": MODEL, "messages": [], "stream": False, "keep_alive": "10m",
+            "options": {"num_ctx": 4096}
+        }) as response:
+            response.raise_for_status()
+            try:
+                detail = (await response.json()).get("done_reason") or "loaded"
+            except Exception:  # a 200 with an unparseable body still warmed the model
+                detail = "loaded"
+    except (ClientError, TimeoutError):
+        request.app["warm_after"][0] = 0  # let the next warm-up retry straight away
+        raise web.HTTPServiceUnavailable(text="Ollama did not answer the warm-up request. "
+                                              "Check Ollama on the PC and retry.")
+    return web.json_response({"ok": True, "detail": detail, "model": MODEL})
+
+
+async def _get_json(session, url):
+    """GET a local engine URL: (HTTP status or None, parsed JSON or None). Fast; never raises."""
+    try:
+        async with session.get(url, timeout=ClientTimeout(total=1, sock_connect=1)) as response:
+            try:
+                return response.status, await response.json()
+            except Exception:  # e.g. Haru's /health answers 200 with an empty/plain body
+                return response.status, None
+    except (ClientError, TimeoutError):
+        return None, None
+
+
+async def _ollama_status(session):
+    """Ollama state for /api/health: ("ok" / "down" / "wrong-model", version, short detail)."""
+    status, body = await _get_json(session, OLLAMA_URL + "/api/version")
+    if status != 200:
+        return "down", None, "Ollama is not answering"
+    version = (body or {}).get("version")
+    # Ollama is up: is the configured text model actually pulled?
+    status, body = await _get_json(session, OLLAMA_URL + "/api/tags")
+    if status == 200 and body is not None:
+        names = [m.get("name") for m in body.get("models", []) if isinstance(m, dict)]
+        if MODEL not in names:
+            return "wrong-model", version, f"Ollama is up but model {MODEL} is not pulled yet"
+    loaded = f"Ollama {version} up, model {MODEL} loaded" if version else f"Ollama up, model {MODEL} loaded"
+    return "ok", version, loaded
+
+
+async def _haru_status(session):
+    status, _ = await _get_json(session, VOICE_URL + "/health")
+    if status == 200:
+        return "ok", "Voice engine is answering"
+    return "down", "Voice engine is not answering"
+
+
+async def health(request):
+    """Fast liveness summary, per docs/SETUP-CHECKLIST.md: flat status strings the
+    checklist UI reads, plus the detail this task asked for (version, port, uptime).
+    Reads only, downloads nothing, never loads Whisper and never starts an engine:
+    the Whisper entry just says whether the model is already in memory. "busy"
+    (Haru already in a call) is not reported here — /health cannot see it, and a
+    WebSocket probe would disturb the single-call slot; the client already reports
+    a 409 on call start as "already on another call"."""
+    session = request.app["client"]
+    (ollama, ollama_version, ollama_detail), (haru, haru_detail) = await asyncio.gather(
+        _ollama_status(session), _haru_status(session))
+    if _stt is not None:
+        whisper, whisper_detail = "ready", f"{STT_MODEL} loaded"
+    elif _STT_ERROR:
+        whisper, whisper_detail = "down", "Whisper failed to load"
+    else:
+        whisper, whisper_detail = "not-loaded", f"{STT_MODEL} not loaded yet — loads on first use"
+    return web.json_response({
+        "ok": ollama == "ok" and haru == "ok",
+        "gateway": "ok",
+        "ollama": ollama,
+        "haru": haru,
+        "voice": haru,  # same engine; "voice" is the name the start scripts use
+        "whisper": whisper,
+        "textModel": MODEL,
+        "voiceModel": VOICE_MODEL,
+        "port": PORT,
+        "uptimeSeconds": round(time.monotonic() - STARTED, 1),
+        "ollamaVersion": ollama_version,
+        "detail": {"ollama": ollama_detail, "haru": haru_detail, "whisper": whisper_detail},
+    })
 
 
 async def read_json(request):
@@ -148,14 +267,20 @@ async def chat(request):
 
 
 _stt = None
+_STT_ERROR = False  # a load was attempted and failed; /api/health reports whisper "down"
 
 
 def stt_model():
     """Load Whisper once. The first run downloads the model (about 140 MB); after that it is local."""
-    global _stt
+    global _stt, _STT_ERROR
     if _stt is None:
         from faster_whisper import WhisperModel
-        _stt = WhisperModel(STT_MODEL, device="cpu", compute_type="int8")
+        try:
+            _stt = WhisperModel(STT_MODEL, device="cpu", compute_type="int8")
+        except Exception:
+            _STT_ERROR = True
+            raise
+        _STT_ERROR = False
     return _stt
 
 
@@ -203,6 +328,23 @@ class AnswerSegmenter:
 
     An answer ends after `pause` seconds of quiet following at least `min_speech` seconds of speech.
     Audio stays in memory only and is dropped once transcribed.
+
+    Tuning (defaults: RMS threshold 600, pause 0.9 s, min_speech 0.6 s, max_len 45 s):
+    - threshold (RMS 600 on int16 samples, full scale ~32768): raise it if room noise or
+      breathing keeps starting answers; lower it if a quiet speaker is missed. The unit
+      tests use a constant tone at amplitude 8192 (RMS ~8192), far above the gate, so they
+      say nothing about real speech levels — validate any change against a real interview.
+    - pause (0.9 s): longer merges answers across thoughtful pauses but delays the
+      transcript; shorter splits mid-sentence when the speaker hesitates. If answers are
+      split mid-sentence, try 1.2-1.5 s; if two answers merge into one, try 0.6 s.
+    - min_speech (0.6 s): anything shorter is discarded as a cough or mic bump. Lower it
+      only if genuine one-word answers ("Yes.") are being dropped.
+    - max_len (45 s): safety valve — a long unbroken answer is cut here even without a
+      pause, so a transcript never waits forever. Lower it (e.g. 20 s) if transcripts
+      feel late on long answers.
+    To check a real interview, run the gateway once with HARU_SEGMENT_LOG=1: each segment
+    boundary is printed to stderr (speech seconds, trailing quiet, buffered length) and
+    nothing is written to disk. Turn it off afterwards.
     """
 
     def __init__(self, rate, threshold=600, pause=0.9, min_speech=0.6, max_len=45.0):
@@ -232,6 +374,14 @@ class AnswerSegmenter:
 
     def finish(self):
         done = bytes(self.buf) if self.speech >= self.min_speech else None
+        if SEGMENT_LOG and self.buf:
+            buffered = len(self.buf) / 2 / self.rate
+            if done:
+                print(f"[segment] answer: {self.speech:.2f}s speech, {self.quiet:.2f}s trailing quiet, "
+                      f"{buffered:.2f}s buffered", file=sys.stderr, flush=True)
+            else:
+                print(f"[segment] dropped {self.speech:.2f}s of speech "
+                      f"(under min_speech {self.min_speech}s)", file=sys.stderr, flush=True)
         self.buf, self.speech, self.quiet = bytearray(), 0.0, 0.0
         return done
 
@@ -339,15 +489,36 @@ DEBRIEF_SYSTEM = (
 
 async def debrief(request):
     data = await read_json(request)
-    turns = [t for t in data.get("turns", []) if isinstance(t, dict) and t.get("who") in ("max", "you")][-40:]
-    answers = [str(t.get("text", "")).strip() for t in turns if t["who"] == "you"]
+    # Who asked the questions: the client sends the chosen interviewer as an id
+    # ("liam"), a display name ("Liam"), or {"id": ..., "name": ...}; an explicit
+    # "interviewer_name" wins for display. Old turns recorded the interviewer as
+    # "max" (app.js hard-coded it), so "max" still counts as the interviewer even
+    # when a different interviewer is named — saved interviews keep working.
+    raw = data.get("interviewer")
+    if isinstance(raw, dict):
+        interviewer_id = str(raw.get("id") or raw.get("name") or "max").strip().lower()
+        interviewer_name = str(raw.get("name") or raw.get("id") or "Max").strip()
+    elif isinstance(raw, str) and raw.strip():
+        interviewer_id = raw.strip().lower()
+        interviewer_name = raw.strip()
+    else:
+        interviewer_id, interviewer_name = "max", "Max"
+    if isinstance(data.get("interviewer_name"), str) and data["interviewer_name"].strip():
+        interviewer_name = data["interviewer_name"].strip()
+    elif interviewer_name == interviewer_name.lower():
+        interviewer_name = interviewer_name.title()
+    interviewer_who = {interviewer_id, "max"}
+    turns = [t for t in data.get("turns", []) if isinstance(t, dict)
+             and str(t.get("who", "")).lower() in interviewer_who | {"you"}][-40:]
+    answers = [str(t.get("text", "")).strip() for t in turns if str(t.get("who", "")).lower() == "you"]
     if not any(answers):
         raise web.HTTPBadRequest(text="No answers were written down. Turn on 'write down my answers' and try again.")
     brief = str(data.get("brief", ""))[:2000] or "(no brief given)"
-    transcript = "\n".join(("Interviewer: " if t["who"] == "max" else "Candidate: ") + str(t.get("text", ""))[:1200]
-                           for t in turns)
+    transcript = "\n".join((f"{interviewer_name}: " if str(t.get("who", "")).lower() in interviewer_who else "Candidate: ")
+                           + str(t.get("text", ""))[:1200] for t in turns)
     messages = [{"role": "system", "content": DEBRIEF_SYSTEM},
-                {"role": "user", "content": "Job brief:\n" + brief + "\n\nTranscript:\n" + transcript[:8000]}]
+                {"role": "user", "content": f"Job brief:\n{brief}\n\nInterviewer: {interviewer_name}\n\n"
+                                            f"Transcript:\n{transcript[:8000]}"}]
     try:
         async with request.app["client"].post(OLLAMA_URL + "/api/chat", json={
             "model": DEBRIEF_MODEL, "messages": messages, "stream": False, "think": False,
@@ -364,7 +535,8 @@ async def debrief(request):
 
 async def asset(request):
     name = request.path.strip("/") or "index.html"
-    if name not in {"index.html", "app.js", "capture.js", "mascot.js", "media/agent-face.svg", "media/agent-mouth.svg"}:
+    if name not in {"index.html", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
+                    "media/agent-face.svg", "media/agent-mouth.svg", "media/icon.svg"}:
         raise web.HTTPNotFound()
     return web.FileResponse(ROOT / name)
 
@@ -379,6 +551,7 @@ app = web.Application(middlewares=[guard], client_max_size=128*1024)
 app["warm_after"] = [0]
 app.cleanup_ctx.append(client)
 app.add_routes([web.post("/api/chat", chat), web.post("/api/question-audio", question_audio), web.post("/api/warm", warm_chat), web.post("/api/debrief", debrief),
+                web.get("/api/health", health),
                 web.get("/v1/dialogue", dialogue), web.get("/{asset:.*}", asset)])
 if __name__ == "__main__":
     if not PHONE:

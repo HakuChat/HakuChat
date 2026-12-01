@@ -27,10 +27,17 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
 
         async def fake_chat(request):
             self.sent.append(await request.json())
-            return web.json_response({"message": {"content": "Hello."}})
+            return web.json_response({"message": {"content": "Hello."}, "done_reason": "load"})
+
+        async def fake_version(request):
+            return web.json_response({"version": "0.1.2-test"})
+
+        async def fake_tags(request):
+            return web.json_response({"models": [{"name": server.MODEL}]})
 
         fake = web.Application()
-        fake.add_routes([web.post("/api/chat", fake_chat)])
+        fake.add_routes([web.post("/api/chat", fake_chat), web.get("/api/version", fake_version),
+                         web.get("/api/tags", fake_tags)])
         self.ollama = TestServer(fake)
         await self.ollama.start_server()
         server.OLLAMA_URL = str(self.ollama.make_url("")).rstrip("/")
@@ -57,7 +64,8 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(await self.status("POST", "/api/chat", headers=headers, data="{}"), 415)
 
     async def test_only_allowlisted_files_are_served(self):
-        for path in ("/", "/index.html", "/app.js", "/capture.js", "/media/agent-face.svg"):
+        for path in ("/", "/index.html", "/app.js", "/capture.js", "/manifest.json", "/sw.js",
+                     "/media/agent-face.svg"):
             self.assertEqual(await self.status("GET", path), 200, path)
         for path in ("/server.py", "/README.md", "/tests/test_gateway.py", "/%2e%2e/server.py", "/.git/config"):
             self.assertEqual(await self.status("GET", path), 404, path)
@@ -117,6 +125,144 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual((await ws.receive(timeout=5)).data, b"\x00\x00" * 64)
         finally:
             await haru.close()
+
+    async def test_warm_reports_success_and_caches_for_three_minutes(self):
+        async with self.client.post("/api/warm", headers=JSON, json={}) as r:
+            self.assertEqual(r.status, 200)
+            body = await r.json()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["detail"], "load")  # Ollama's done_reason for an empty-messages warm-up
+        self.assertEqual(body["model"], server.MODEL)
+        calls = len(self.sent)
+        async with self.client.post("/api/warm", headers=JSON, json={}) as r:
+            self.assertEqual(r.status, 200)
+            self.assertTrue((await r.json())["ok"])
+        self.assertEqual(len(self.sent), calls, "a second warm-up inside 180 s must not call Ollama again")
+
+    async def test_warm_reports_a_dead_ollama_instead_of_silently_swallowing_it(self):
+        async def failing_chat(request):
+            return web.json_response({"error": "boom"}, status=500)
+
+        failing = web.Application()
+        failing.add_routes([web.post("/api/chat", failing_chat)])
+        bad = TestServer(failing)
+        await bad.start_server()
+        server.OLLAMA_URL = str(bad.make_url("")).rstrip("/")
+        try:
+            async with self.client.post("/api/warm", headers=JSON, json={}) as r:
+                self.assertEqual(r.status, 503)
+                self.assertIn("Ollama", await r.text())
+            # A failed warm-up must not count as warmed: the next call retries.
+            self.assertEqual(await self.status("POST", "/api/warm", headers=JSON, data="{}"), 503)
+        finally:
+            await bad.close()
+
+    async def test_health_reports_all_engines_when_they_are_up(self):
+        async def fake_health(request):
+            return web.Response(text="ok")  # Haru's /health is 200 with a plain body, not JSON
+
+        haru_app = web.Application()
+        haru_app.add_routes([web.get("/health", fake_health)])
+        haru = TestServer(haru_app)
+        await haru.start_server()
+        server.VOICE_URL = str(haru.make_url("")).rstrip("/")
+        try:
+            async with self.client.get("/api/health", headers=HOST) as r:
+                self.assertEqual(r.status, 200)
+                body = await r.json()
+        finally:
+            await haru.close()
+        self.assertTrue(body["ok"])
+        self.assertEqual(body["gateway"], "ok")
+        self.assertEqual(body["ollama"], "ok")
+        self.assertEqual(body["haru"], "ok")
+        self.assertEqual(body["voice"], "ok")
+        self.assertEqual(body["whisper"], "not-loaded")
+        self.assertEqual(body["textModel"], server.MODEL)
+        self.assertEqual(body["voiceModel"], "haru-4b:q8_0")
+        self.assertEqual(body["port"], server.PORT)
+        self.assertGreaterEqual(body["uptimeSeconds"], 0)
+        self.assertEqual(body["ollamaVersion"], "0.1.2-test")
+        self.assertIn(server.MODEL, body["detail"]["ollama"])
+        self.assertIn("not loaded yet", body["detail"]["whisper"])
+
+    async def test_health_reports_wrong_model_when_ollama_is_up_but_the_model_is_not_pulled(self):
+        async def fake_version(request):
+            return web.json_response({"version": "0.1.2-test"})
+
+        async def fake_tags(request):
+            return web.json_response({"models": [{"name": "some-other-model:1b"}]})
+
+        other = web.Application()
+        other.add_routes([web.get("/api/version", fake_version), web.get("/api/tags", fake_tags)])
+        ollama = TestServer(other)
+        await ollama.start_server()
+        server.OLLAMA_URL = str(ollama.make_url("")).rstrip("/")
+        try:
+            async with self.client.get("/api/health", headers=HOST) as r:
+                self.assertEqual(r.status, 200)
+                body = await r.json()
+        finally:
+            await ollama.close()
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["ollama"], "wrong-model")
+        self.assertIn(server.MODEL, body["detail"]["ollama"])
+
+    async def test_health_still_answers_when_an_engine_is_down(self):
+        server.OLLAMA_URL = "http://127.0.0.1:9"  # nothing listens here; refused at once
+        server.VOICE_URL = "http://127.0.0.1:9"
+        async with self.client.get("/api/health", headers=HOST) as r:
+            self.assertEqual(r.status, 200)
+            body = await r.json()
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["ollama"], "down")
+        self.assertEqual(body["haru"], "down")
+        self.assertEqual(body["whisper"], "not-loaded")  # health must not load the model to check it
+
+    async def test_debrief_uses_the_interviewers_real_name(self):
+        turns = [{"who": "liam", "text": "Tell me about a hard bug."},
+                 {"who": "you", "text": "I traced it to a race condition."}]
+        async with self.client.post("/api/debrief", headers=JSON,
+                                    json={"brief": "Junior dev", "turns": turns,
+                                          "interviewer": "liam"}) as r:
+            self.assertEqual(r.status, 200)
+        asked = self.sent[-1]["messages"][1]["content"]
+        self.assertIn("Liam: Tell me about a hard bug.", asked)
+        self.assertIn("Candidate: I traced it to a race condition.", asked)
+        self.assertIn("Interviewer: Liam", asked)
+
+    async def test_debrief_labels_old_max_turns_with_the_new_interviewer_name(self):
+        # Saved interviews recorded the interviewer as "max"; they still count,
+        # but the feedback now names whoever actually interviewed.
+        turns = [{"who": "max", "text": "Why this job?"},
+                 {"who": "you", "text": "I like building things."}]
+        async with self.client.post("/api/debrief", headers=JSON,
+                                    json={"brief": "Dev", "turns": turns,
+                                          "interviewer": "sofia",
+                                          "interviewer_name": "Sofia"}) as r:
+            self.assertEqual(r.status, 200)
+        asked = self.sent[-1]["messages"][1]["content"]
+        self.assertIn("Sofia: Why this job?", asked)
+
+    async def test_debrief_still_accepts_old_max_turns_with_no_interviewer(self):
+        turns = [{"who": "max", "text": "Why this job?"},
+                 {"who": "you", "text": "I like building things."}]
+        async with self.client.post("/api/debrief", headers=JSON,
+                                    json={"brief": "Dev", "turns": turns}) as r:
+            self.assertEqual(r.status, 200)
+        asked = self.sent[-1]["messages"][1]["content"]
+        self.assertIn("Max: Why this job?", asked)
+
+    async def test_chat_rate_limit_stops_a_runaway_client(self):
+        body = {"mode": "chat", "messages": [{"role": "user", "content": "hi"}]}
+        statuses, retry_after = [], None
+        for _ in range(31):
+            async with self.client.post("/api/chat", headers=JSON, json=body) as r:
+                statuses.append(r.status)
+                retry_after = r.headers.get("Retry-After")
+        self.assertEqual(statuses[:30], [200] * 30)
+        self.assertEqual(statuses[30], 429)
+        self.assertEqual(retry_after, "60")
 
     async def test_short_history_is_sent_whole(self):
         history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}, {"role": "user", "content": "how are you?"}]

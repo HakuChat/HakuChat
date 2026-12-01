@@ -1,0 +1,55 @@
+// Haku Chat service worker — app shell only.
+//
+// What it does: caches the static app shell so the app opens instantly and
+// can be installed on the phone's home screen (PWA). It never caches API
+// responses (/api/*), live calls (/v1/*), or audio — those are always live.
+//
+// Pattern: the minimal install/activate/fetch shape from the simple-pwa
+// example (MIT, see ATTRIBUTIONS.md). Written by hand for this app; no code
+// copied from that repo.
+//
+// Bump CACHE on every release that changes a shell file, or the phone keeps
+// serving the old shell.
+const CACHE = "haku-chat-v1";
+
+// The whole app shell. Keep this list in step with server.py asset() —
+// a file the gateway won't serve can't be cached, and a file cached here
+// but missing from asset() never reaches the phone.
+const SHELL = [
+  "/",
+  "/index.html",
+  "/app.js",
+  "/capture.js",
+  "/mascot.js",
+  "/manifest.json",
+  "/media/agent-face.svg",
+  "/media/agent-mouth.svg"
+];
+
+self.addEventListener("install", (event) => {
+  event.waitUntil(
+    caches.open(CACHE).then((cache) => cache.addAll(SHELL)).then(() => self.skipWaiting())
+  );
+});
+
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then(() => self.clients.claim())
+  );
+});
+
+self.addEventListener("fetch", (event) => {
+  // Only plain GETs, only our own origin, only the shell. Everything else
+  // (API calls, the live-call WebSocket, audio) goes straight to the network
+  // and is never stored.
+  if (event.request.method !== "GET") return;
+  const url = new URL(event.request.url);
+  if (url.origin !== self.location.origin) return;
+  if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/")) return;
+  if (!SHELL.includes(url.pathname)) return;
+  event.respondWith(
+    caches.match(event.request).then((cached) => cached || fetch(event.request))
+  );
+});

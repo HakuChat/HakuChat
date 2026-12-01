@@ -4,6 +4,17 @@ function readSaved(key, fallback) {
   catch { return fallback; }
 }
 characters = readSaved("haru.characters", characters);
+/* N1: first-run defaults are person names now, not role labels. Saved characters
+   keep whatever the user called them — except an untouched default label, which
+   is renamed to its new person name. Exact match only, so a user's own rename
+   is never clobbered, and Faiz's saved characters (e.g. Eli) are untouched. */
+const _oldDefaultNames = {alex:"Companion", emma:"Friend", liam:"Mate", sofia:"Coach", noah:"Storyteller", grace:"Family", max:"Interviewer", olivia:"Debater"};
+const _newDefaultNames = {alex:"Alex", emma:"Emma", liam:"Liam", sofia:"Sofia", noah:"Noah", grace:"Grace", max:"Max", olivia:"Olivia"};
+let _renamedDefaults = false;
+for (const c of characters) {
+  if (_oldDefaultNames[c.id] && c.name === _oldDefaultNames[c.id]) { c.name = _newDefaultNames[c.id]; _renamedDefaults = true; }
+}
+if (_renamedDefaults) localStorage.setItem("haru.characters", JSON.stringify(characters));
 state.sound = readSaved("haru.sound", true) !== false;
 $("soundBtn").setAttribute("aria-pressed", String(state.sound));
 for (const c of characters) {
@@ -234,7 +245,7 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
           tick(); session.clock = setInterval(tick, 1000);
         } else if (msg.type === "text") {
           if (!session.questionMode) $("liveCaption").textContent = ($("liveCaption").textContent + msg.text).slice(-600);
-          if (session.interview) addTurn(session, "max", msg.text, true);
+          if (session.interview) addTurn(session, session.characterId, msg.text, true);
         } else if (msg.type === "you_said") {
           if (session.interview) addTurn(session, "you", msg.text, false);
         } else if (msg.type === "you_said_error") {
@@ -295,10 +306,19 @@ function resetQuestion(s) {
   s.voiceGain.gain.value = 1;
   $("clearAsk").textContent = "Record a clear question";
   $("clearAsk").disabled = !s.ready;
-  $("clearRead").hidden = $("clearResume").hidden = true;
+  $("clearRead").hidden = $("clearReadNote").hidden = $("clearResume").hidden = true;
   $("clearResult").textContent = "";
 }
 $("clearResume").onclick = () => { if (live) resetQuestion(live); };
+/* "Read aloud" is the phone's own speechSynthesis voice, NOT Haru's voice.
+   A real Haru-voice path exists but needs a gateway endpoint first (the backend
+   worker owns server.py): speech.cpp can speak arbitrary text locally with
+   `speech tts qwen3-tts-0.6b --voice ryan -o out.wav "text"`, and `speech serve`
+   answers OpenAI-compatible POST /v1/audio/speech. Note the voice would be a
+   Qwen3-TTS packaged speaker (Ryan/Aiden for English), not Haru's own voice —
+   Haru-4B is a different model, so do not label it "Haru's voice" until a
+   voice-clone step is verified. Until then, never call an endpoint that does
+   not exist. */
 $("clearRead").onclick = () => {
   if (!live?.clearAnswer || !window.speechSynthesis) return;
   window.speechSynthesis.cancel();
@@ -339,7 +359,7 @@ $("clearAsk").onclick = async () => {
     if (!current()) return;
     s.clearAnswer = reply;
     $("clearResult").textContent = "You: " + text + "\n\n" + s.name + ": " + reply;
-    $("clearRead").hidden = !window.speechSynthesis;
+    $("clearRead").hidden = $("clearReadNote").hidden = !window.speechSynthesis;
     if (state.sound && window.speechSynthesis) $("clearRead").click();
   } catch (error) { if (current()) $("clearResult").textContent = error.message; }
   finally {
@@ -365,7 +385,7 @@ $("liveMute").onclick = () => {
   if (track) { track.enabled = !track.enabled; $("liveMute").textContent = track.enabled ? "Mute mic" : "Unmute mic"; }
 };
 
-/* ---------- Interview rehearsal with Max (stages 3 and 4) ---------- */
+/* ---------- Interview rehearsal (stages 3 and 4) ---------- */
 $("jobBrief").value = readSaved("haru.jobBrief", "");
 $("jobBrief").oninput = () => localStorage.setItem("haru.jobBrief", JSON.stringify($("jobBrief").value));
 $("transcribeOpt").checked = readSaved("haru.transcribeOpt", false) === true;
@@ -380,10 +400,17 @@ function addTurn(session, who, text, streaming) {
 function renderTurns(turns, speaker) {
   const box = $("interviewTurns");
   box.replaceChildren();
+  if (!turns.length) {
+    const empty = document.createElement("div");
+    empty.className = "note";
+    empty.textContent = "No interview turns yet — start an interview and the questions and your answers will appear here.";
+    box.append(empty);
+    return;
+  }
   for (const t of turns) {
     const p = document.createElement("p");
-    p.className = t.who === "max" ? "max" : "you";
-    const b = document.createElement("b"); b.textContent = (t.who === "max" ? speaker : identity.owner || "You") + ": ";
+    p.className = t.who === "you" ? "you" : "interviewer";
+    const b = document.createElement("b"); b.textContent = (t.who === "you" ? identity.owner || "You" : speaker) + ": ";
     p.append(b, t.text.trim());
     box.append(p);
   }
@@ -423,7 +450,12 @@ $("debriefBtn").onclick = async () => {
   const button = $("debriefBtn");
   button.disabled = true; button.textContent = lastInterview.name + " is writing feedback…";
   try {
-    const {debrief} = await post("debrief", {brief: interview.brief, turns: interview.turns});
+    // The gateway now reads the interviewer field (server.py debrief), so
+    // turns are sent as recorded — the interviewer's real id, not "max".
+    // Old "max" turns still count, for saved interviews from earlier versions.
+    const {debrief} = await post("debrief", {brief: interview.brief,
+      interviewer: {id: interview.characterId, name: interview.name},
+      turns: interview.turns});
     if (lastInterview !== interview) return;
     $("debriefText").textContent = debrief;
     $("debriefOut").hidden = false;
@@ -461,3 +493,85 @@ document.addEventListener("visibilitychange", drawAgent);
 new MutationObserver(drawAgent).observe($("veil"),{attributes:true,attributeFilter:["class"]});
 renderBar(); renderChars(); syncCallerSel(); setStyle("ios"); refreshChips(); renderDial(); restoreChat(); refreshIdentity();
 post("warm", {}).catch(() => {});
+
+/* ---------- PWA: installable app shell (shell only, never API/audio) ---------- */
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
+/* ---------- Backup & restore (local file only, per docs/BACKUP.md) ---------- */
+const BACKUP_KEYS = ["haru.characters", "haru.identity", "haru.threads", "haru.brief", "haru.jobBrief", "haru.transcribeOpt", "haru.sound"];
+function backupData() {
+  const data = {format: "haku-chat-backup", formatVersion: 1, exportedAt: new Date().toISOString(), app: identity.app};
+  for (const k of BACKUP_KEYS) data[k] = readSaved(k, null);
+  return data;
+}
+$("exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify(backupData(), null, 2)], {type: "application/json"});
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "haku-chat-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  $("backupStatus").textContent = "Backup downloaded. Keep it somewhere private — it holds your chats and characters.";
+};
+$("importBtn").onclick = () => $("importFile").click();
+$("importFile").onchange = async (e) => {
+  const file = e.target.files[0];
+  e.target.value = "";
+  if (!file) return;
+  const status = $("backupStatus");
+  let data;
+  try { data = JSON.parse(await file.text()); }
+  catch { status.textContent = "That file is not a Haku Chat backup — it could not be read as JSON."; return; }
+  if (data.format !== "haku-chat-backup" || data.formatVersion !== 1 || !data["haru.characters"]) {
+    status.textContent = "That file is not a Haku Chat backup (wrong format or version). Nothing was changed.";
+    return;
+  }
+  // Rollback snapshot first: if the import turns out wrong, the old data is
+  // still in localStorage under haru.backup.beforeImport.
+  const snapshot = {};
+  for (const k of BACKUP_KEYS) snapshot[k] = localStorage.getItem(k);
+  localStorage.setItem("haru.backup.beforeImport", JSON.stringify(snapshot));
+  for (const k of BACKUP_KEYS) {
+    if (data[k] === undefined || data[k] === null) localStorage.removeItem(k);
+    else localStorage.setItem(k, JSON.stringify(data[k]));
+  }
+  status.textContent = "Backup restored. Reloading with your characters and chats…";
+  setTimeout(() => location.reload(), 800);
+};
+
+/* ---------- Engine health checklist (GET /api/health, per docs/SETUP-CHECKLIST.md) ---------- */
+$("healthBtn").onclick = async () => {
+  const list = $("healthList");
+  list.replaceChildren();
+  const note = document.createElement("p");
+  note.className = "note";
+  note.textContent = "Checking the engines…";
+  list.append(note);
+  let health;
+  try {
+    const r = await fetch("/api/health", {cache: "no-store"});
+    health = await r.json();
+  } catch {
+    note.textContent = "The gateway did not answer. Is the app running on the PC? (Older gateways have no /api/health yet — update to this version.)";
+    return;
+  }
+  list.replaceChildren();
+  const rows = [
+    ["Gateway", health.gateway, "The app server on your PC."],
+    ["Text chat (Ollama)", health.ollama, health.detail?.ollama || ""],
+    ["Voice calls (Haru)", health.haru, health.detail?.haru || ""],
+    ["Transcription (Whisper)", health.whisper, health.detail?.whisper || ""],
+  ];
+  for (const [label, state, detail] of rows) {
+    const p = document.createElement("p");
+    p.className = "note";
+    p.textContent = (state === "ok" || state === "ready" ? "● " : state === "not-loaded" ? "○ " : "✕ ") + label + ": " + state + (detail ? " — " + detail : "");
+    list.append(p);
+  }
+  const meta = document.createElement("p");
+  meta.className = "note";
+  meta.textContent = "Text model: " + (health.textModel || "?") + " · Voice model: " + (health.voiceModel || "?") + " · Gateway up " + Math.round(health.uptimeSeconds || 0) + "s.";
+  list.append(meta);
+};

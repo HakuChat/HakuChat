@@ -10,6 +10,12 @@ __pycache__/
 *.mp3
 *.m4a
 *.ogg
+*.flac
+# Editor swap and backup files
+*.swp
+*.swo
+*~
+.idea/
 # Secrets, logs and OS clutter
 .env
 *.log

@@ -14,10 +14,10 @@ Nothing goes to a cloud service. Your phone shows the screens and sends micropho
 
 | Tab | What it's for |
 | --- | --- |
-| **Chat** | Text with a character (friend, coach, interviewer, your own creation). Replies stream in word by word. A **Work** mode uses a project brief you paste in, kept separate from casual chat. A small robot mascot reacts while it thinks and reads aloud. |
+| **Chat** | Text with a character (friend, coach, interviewer, your own creation). Replies stream in word by word. A **Work** mode uses a project brief you paste in, kept separate from casual chat. A small robot mascot reacts while it thinks. Replies can be read aloud using your phone's own voice — not Haru's voice (see Known limits). |
 | **Call** | **Live call:** talk to a character by voice through Haru, up to ten minutes per call. **Ring me later:** schedule an incoming call ("Mum" in 30 seconds, handy for escaping a meeting); your mic turns on only if you answer. **Interview practice:** a character interviews you for a job you describe, writes down your answers (optional, in memory only), then gives written feedback. **Pretend dialler:** type any number and it reaches your character. |
 | **Fun** | Role-play scenes, a quiz, a story you write together, a gentle roast, a hype-up, an excuse generator, and a privacy "veil" that turns the screen into a dull shopping list in one tap. |
-| **Settings** | App name, what characters call you, mascot name, which character runs interviews, and a full character editor (name, role, personality, first line, device voice, colour). |
+| **Settings** | App name, what characters call you, mascot name, which character runs interviews, and a full character editor (name, role, personality, first line, device voice, colour). **Backup & restore** (new in this branch — spec in [docs/BACKUP.md](docs/BACKUP.md)): export chats, characters and settings to a dated JSON file from Settings, and import one back with validation and automatic rollback. |
 
 During a live call you can also press **Record a clear question**. Haru goes quiet, your question is transcribed on the PC, and a text model answers it. This is useful when you need a straight answer, not chit-chat.
 
@@ -37,7 +37,8 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 | --- | --- | --- |
 | `index.html`, `app.js`, `mascot.js` | Every screen. Characters, chats and settings are saved in the phone's browser. | One page, no build step, nothing to compile. Edit and reload. |
 | `capture.js` | Streams the microphone as raw audio in small, steady chunks. | Haru needs a smooth, steady stream (at the phone's own sample rate, usually 48 kHz, which the app tells Haru). The browser's usual recorder sends bursts, which makes calls stutter. |
-| `server.py` | Serves the app; relays calls to Haru; sends chat to Ollama; runs Whisper only when you opt in. | Haru and Ollama listen only on the PC. The gateway is the single, guarded door: it checks the host and origin, and serves only a fixed list of files. |
+| `server.py` | Serves the app; relays calls to Haru; sends chat to Ollama; runs Whisper only when you opt in. | Haru and Ollama listen only on the PC. The gateway is the single, guarded door: it checks the host and origin, and serves only a fixed list of files. It also warms the text model on load (`/api/warm` — start loading while you read the screen). A `GET /api/health` endpoint (Ollama up? Haru up? Whisper ready?) is new in this branch — spec in [docs/SETUP-CHECKLIST.md](docs/SETUP-CHECKLIST.md), and the Settings screen shows its result. |
+| `manifest.json`, `sw.js` | Installable app (PWA): the phone can add Haku Chat to its home screen and open it full-screen. | The service worker caches only the app shell (`/`, `index.html`, `app.js`, `capture.js`, `mascot.js`, `manifest.json`, the two mascot SVGs). It never caches `/api/*`, `/v1/*` or audio — calls and chats are always live. See [Install as an app](#install-as-an-app). |
 | Tailscale Serve | Gives your PC a private HTTPS address that only your devices can reach. | Phones only allow the microphone on HTTPS. Tailscale gives you HTTPS without opening anything to the internet. |
 | `Start-Haru.ps1` / `start.sh` | Starts the voice engine and the gateway. `-Restart` (or `./start.sh restart`) restarts only the gateway, and never stops another program. | Reloading Haru takes about 6.6 GB of GPU memory and a while; the gateway restarts in seconds. |
 
@@ -94,6 +95,31 @@ During a live call you can also press **Record a clear question**. Haru goes qui
    The file survives restarts. `HARU_PHONE_HOST`, if set, takes priority. If your phone gets "This address is not set up", `.haru/app.log` names the address it tried.
 5. On your phone, open `https://your-pc.your-tailnet.ts.net:8844`, go to **Settings**, enter your name, and press **Call**.
 
+## Install as an app
+
+Haku Chat is installable on your phone's home screen (a PWA). Open it in
+the phone browser, then **Add to Home Screen** (Android) or **Share →
+Add to Home Screen** (iPhone). It opens full-screen, like a normal app.
+
+What ships in this branch: `manifest.json` and `sw.js` (app-shell
+service worker, cache name `haku-chat-v1` — bump it on any release that
+changes a shell file), plus the icon source `media/icon.svg`. Two pieces
+are still landing, so install works once they do:
+
+- The service worker has to be registered from `app.js` and the two
+  files added to the gateway's allowlist in `server.py` — wiring in
+  progress on this branch.
+- The 192 and 512 PNG icons (`media/icon-192.png`, `media/icon-512.png`)
+  have to be generated from `media/icon.svg` on a PC. No placeholder
+  PNGs were committed; until they exist, install may fall back to the
+  SVG icon or may not be offered at all, depending on the phone.
+
+One thing to verify on the phone: the gateway sets `Cache-Control:
+no-store` on every response, and that may stop the service worker
+caching the shell. If the app doesn't install or keeps serving an old
+version after an update, the shell files need exempting from `no-store`
+in `server.py` — that is a gateway change, not a phone problem.
+
 ## Settings (environment variables)
 
 | Variable | Default | What it does |
@@ -121,6 +147,8 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 
 - **One live call at a time.** Haru holds a single conversation.
 - **Ten minutes per call.** Plenty for a conversation, and a stuck call can't hold Haru for long. Call again to continue.
+- **"Read answer aloud" is your phone's voice, not Haru's.** After a clear question, the answer is read by your phone's text-to-speech voice, so it sounds like your phone reading, not your character speaking. Routing the answer back through Haru's voice is on the [roadmap](ROADMAP.md).
+- **The text-model warm-up is unverified.** The app asks the gateway to start loading the text model on page load (`/api/warm`), but whether Ollama accepts that empty warm-up request hasn't been confirmed live — the first chat may still pay the cold-load cost. See the roadmap.
 - **Keep the page in front.** The screen stays on during a call, but switching apps or pressing the power button ends it, and scheduled rings only fire while the page is open.
 - **English only for now,** although Haru itself speaks 9 languages; see the roadmap.
 - **Haru is a base model,** not an assistant. It's great at conversational rhythm but can drift off-topic or get facts wrong. Use **Record a clear question** when you need accuracy.
@@ -137,6 +165,14 @@ Haku Chat is a thin, readable shell around open models, so it improves on three 
 
 If you try a new Haru version, a different GPU or another text model, please share your numbers in an issue. Real-world measurements are the most useful thing anyone can contribute.
 
+## Contributors
+
+- **Faiz** — owner; live testing on his GTX 1070, including the first real phone call and the full 10-minute call.
+- **Claude (Claude Desktop / Opus)** — the original implementation and three fix rounds (local voice typing, gateway hardening, ten-minute calls).
+- **Muse (Agent)** — docs and packaging on branch `muse/contribution-2026-12-01`: PWA shell, backup/restore and setup-checklist specs, attributions.
+
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list and what each person did, and [ATTRIBUTIONS.md](ATTRIBUTIONS.md) for every borrowed piece and its licence.
+
 ## Community
 
 - **Questions and setup help:** [Discussions → Q&A](https://github.com/HakuChat/HakuChat/discussions/categories/q-a)
@@ -150,5 +186,6 @@ If you try a new Haru version, a different GPU or another text model, please sha
 - **[Haru-4B](https://huggingface.co/higurashi-ai/Haru-4B)** by higurashi-ai: Apache 2.0. Its model card describes it as released for research; read it before any commercial use. Only clone a voice you have the right to use.
 - **[speech.cpp](https://github.com/nyosegawa/speech.cpp):** MIT. **[faster-whisper](https://github.com/SYSTRAN/faster-whisper):** MIT. **[aiohttp](https://github.com/aio-libs/aiohttp):** Apache 2.0.
 - Your chosen Ollama model has its own licence; check it before you use it.
+- Full list, including the PWA, backup and export patterns and the inspiration-only references: [ATTRIBUTIONS.md](ATTRIBUTIONS.md).
 
 Haku Chat is an independent community project and is not affiliated with the Haru, speech.cpp, Ollama or Tailscale teams.
