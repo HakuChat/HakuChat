@@ -69,7 +69,7 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 
 1. **Get the code and Python packages**
    ```
-   git clone <this repo> haku-chat && cd haku-chat
+   git clone https://github.com/HakuChat/HakuChat.git && cd HakuChat
    python -m venv .venv
    .venv\Scripts\pip install -r requirements.txt      (Windows)
    .venv/bin/pip install -r requirements.txt          (Linux/macOS)
@@ -132,6 +132,13 @@ Haku Chat is a thin, readable shell around open models, so it improves on three 
 3. **The community adds to it.** New characters, scenes, call modes, languages, accessibility work and translations are mostly plain HTML and JavaScript, so a first contribution can be small. See [ROADMAP.md](ROADMAP.md) for ideas and [CONTRIBUTING.md](CONTRIBUTING.md) for how to send them.
 
 If you try a new Haru version, a different GPU or another text model, please share your numbers in an issue. Real-world measurements are the most useful thing anyone can contribute.
+
+## Community
+
+- **Questions and setup help:** [Discussions → Q&A](https://github.com/HakuChat/HakuChat/discussions/categories/q-a)
+- **Show your setup** (GPU, Haru version, how calls felt): [Discussions → Show and tell](https://github.com/HakuChat/HakuChat/discussions/categories/show-and-tell)
+- **Ideas:** [Discussions → Ideas](https://github.com/HakuChat/HakuChat/discussions/categories/ideas)
+- **Bugs:** [Issues](https://github.com/HakuChat/HakuChat/issues). **Security problems:** see [SECURITY.md](SECURITY.md).
 
 ## Credits and licences
 

@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and setup help
+    url: https://github.com/HakuChat/HakuChat/discussions/categories/q-a
+    about: Ask in Discussions → Q&A.
+  - name: Ideas and feature requests
+    url: https://github.com/HakuChat/HakuChat/discussions/categories/ideas
+    about: Suggest something in Discussions → Ideas.
+  - name: Security problem
+    url: https://github.com/HakuChat/HakuChat/security/advisories/new
+    about: Report privately. Please don't open a public issue.

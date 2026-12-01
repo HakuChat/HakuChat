@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in Haku Chat doesn't work as described.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. For questions use **Discussions → Q&A**. For security problems use the **Security** tab, not an issue.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open the Call tab
+        2. Press Call…
+    validations:
+      required: true
+  - type: input
+    id: phone
+    attributes:
+      label: Phone and browser
+      placeholder: e.g. Pixel 8, Chrome 131 / iPhone 15, Safari 18
+  - type: input
+    id: pc
+    attributes:
+      label: PC, GPU and OS
+      placeholder: e.g. Windows 11, RTX 3060 12 GB
+  - type: input
+    id: versions
+    attributes:
+      label: Haru model, speech.cpp version, text model
+      placeholder: e.g. haru-4b:q8_0, speech.cpp 0.11.3, lfm3:1.7b-q4_K_M
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: The relevant lines from `.haru/app.log` or `.haru/voice.log`, and the browser console. Remove anything personal first.
+      render: text

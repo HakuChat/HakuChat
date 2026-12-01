@@ -1,0 +1,54 @@
+name: Setup report (it runs on my machine)
+description: Share how Haku Chat runs on your hardware. These numbers help everyone choose a GPU and model.
+labels: [setup-report]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Short reports are welcome. You can also post these in **Discussions → Show and tell**.
+  - type: input
+    id: gpu
+    attributes:
+      label: GPU and VRAM
+      placeholder: e.g. GTX 1070 8 GB
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: speech.cpp version and device
+      placeholder: e.g. 0.11.3, Vulkan1
+  - type: input
+    id: model
+    attributes:
+      label: Haru model and quantisation
+      placeholder: e.g. haru-4b:q8_0
+    validations:
+      required: true
+  - type: input
+    id: speed
+    attributes:
+      label: Speed (if measured)
+      description: For example seconds of speech produced per second, or the frame gap from tests/bench_haru_with_stt.py.
+      placeholder: e.g. 8.5 s of audio in 4.4 s; frame gap 128 ms median
+  - type: dropdown
+    id: feel
+    attributes:
+      label: How did calls feel?
+      options:
+        - Smooth, like a phone call
+        - Usable, small delays
+        - Laggy or stuttering
+        - Didn't work
+    validations:
+      required: true
+  - type: input
+    id: network
+    attributes:
+      label: Phone connection
+      placeholder: e.g. home Wi-Fi / 4G via Tailscale
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything else
+      description: Text model used, echo on speaker, interruptions, settings you changed.
