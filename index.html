@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 <meta name="color-scheme" content="dark" />
 <meta name="theme-color" content="#000000" />
-<link rel="icon" href="data:," />
+<link rel="icon" href="/media/icon.svg" type="image/svg+xml" />
+<link rel="manifest" href="/manifest.json" />
 <title>Haku Chat</title>
 <style>
   :root{
@@ -52,7 +53,7 @@
   .appbar .who b{ display:block; font-family:var(--round); font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .appbar .who span{ display:block; font-size:12.5px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .icon-btn{
-    width:42px; height:42px; border-radius:50%; border:0;
+    width:44px; height:44px; border-radius:50%; border:0;
     background:var(--surface-2); color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 auto;
   }
   .icon-btn svg{ width:20px; height:20px; }
@@ -79,14 +80,14 @@
   .msg{ max-width:82%; padding:10px 14px; border-radius:20px; font-size:15.5px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
   .msg.them{ background:var(--bubble-them); align-self:flex-start; border-bottom-left-radius:6px; box-shadow:0 1px 0 var(--line); }
   .msg.me{ background:var(--bubble-me); color:#fff; align-self:flex-end; border-bottom-right-radius:6px; }
-  .msg .speak{ display:inline-block; margin-top:4px; font-size:12.5px; color:var(--accent); background:none; border:0; padding:4px 0; min-height:32px; font-weight:600; }
+  .msg .speak{ display:inline-block; margin-top:4px; font-size:12.5px; color:var(--accent); background:none; border:0; padding:4px 0; min-height:44px; font-weight:600; }
   .msg.me .speak{ color:#ffe1ec; }
   .typing{ align-self:flex-start; color:var(--ink-soft); font-size:13px; padding:2px 6px; }
   .chips{ display:flex; gap:8px; overflow-x:auto; padding:0 14px 10px; scrollbar-width:none; }
   .chips::-webkit-scrollbar{ display:none; }
   .chip{
     flex:0 0 auto; border:1px solid var(--line); background:var(--surface); color:var(--ink);
-    border-radius:999px; padding:0 15px; font-size:13.5px; min-height:38px;
+    border-radius:999px; padding:0 15px; font-size:13.5px; min-height:44px;
   }
   .composer{
     display:flex; gap:8px; align-items:flex-end; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
@@ -151,7 +152,7 @@
   .card .actions{ display:flex; flex-direction:column; gap:6px; }
   .small-btn{
     border:0; background:var(--surface-2); color:var(--ink); border-radius:999px;
-    padding:0 14px; font-size:13px; font-weight:600; min-height:36px;
+    padding:0 14px; font-size:13px; font-weight:600; min-height:44px;
   }
   .small-btn.primary{ background:var(--accent); color:#fff; }
   .small-btn.danger{ color:var(--call-red); }
@@ -173,7 +174,7 @@
   .field textarea{ min-height:74px; resize:vertical; line-height:1.4; }
   .field input[type="range"]{ width:100%; min-height:36px; accent-color:var(--accent); }
   .swatches{ display:flex; gap:8px; flex-wrap:wrap; }
-  .swatch{ width:40px; height:40px; border-radius:50%; border:3px solid transparent; padding:0; min-height:40px; }
+  .swatch{ width:44px; height:44px; border-radius:50%; border:3px solid transparent; padding:0; min-height:44px; }
   .swatch.on{ border-color:var(--ink); }
   .row2{ display:flex; gap:10px; } .row2 > *{ flex:1; }
 
@@ -329,6 +330,13 @@
     .accept-btn, .live-card.is-live .avatar::after{ animation:none; }
     .toast{ transition:none; }
   }
+  /* ---------- Second pass: deliberate theme override ----------
+     Everything below re-declares selectors from the first pass on purpose:
+     it is the visual-polish layer (darker chrome, bigger companion card,
+     wide-screen layout). Because it comes later in the same stylesheet,
+     a rule here wins over the first pass when specificity is equal — that
+     is how the look is tuned without touching the base rules above. If a
+     selector appears in both passes, the one below is the one you see. */
   #companion{flex:none;display:flex;align-items:center;gap:14px;margin:8px 14px;padding:8px 14px 8px 8px;border-radius:20px;background:var(--surface-2);border:1px solid var(--line)}
   #agentFace{width:clamp(60px,11dvh,98px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:18px;background:#0b1716 url('/media/agent-face.svg') center/cover}
   #agentFace video,#mouthPose{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -455,6 +463,29 @@
         <button class="big-btn" id="newCharBtn">+ New character</button>
         <p class="note" style="margin-top:10px;">Profiles and settings are saved in this browser.</p>
 
+        <section id="aboutSection" aria-label="About Haku Chat" style="margin-top:18px;">
+          <h2 class="sec">About</h2>
+          <p class="note" id="aboutText"></p>
+        </section>
+
+        <section id="healthSection" aria-label="Engine health" style="margin-top:18px;">
+          <h2 class="sec">Engines — are they running?</h2>
+          <p class="note">Checks the PC's engines through the gateway. Nothing is downloaded or started here.</p>
+          <div id="healthList"><p class="note">Tap “Check engines” to see what's up.</p></div>
+          <button class="big-btn ghost" id="healthBtn" type="button" style="margin-top:10px;">Check engines</button>
+        </section>
+
+        <section id="backupSection" aria-label="Backup and restore" style="margin-top:18px;">
+          <h2 class="sec">Backup &amp; restore</h2>
+          <p class="note">Saves your characters, chats and settings to a file on this phone. Nothing is uploaded anywhere — keep the file somewhere private.</p>
+          <div class="row2">
+            <button class="big-btn" id="exportBtn" type="button">Export backup</button>
+            <button class="big-btn ghost" id="importBtn" type="button">Import backup…</button>
+          </div>
+          <input type="file" id="importFile" accept="application/json,.json" hidden />
+          <p class="note" id="backupStatus" role="status" style="margin-top:8px;"></p>
+        </section>
+
         <form id="editor" class="hidden" style="margin-top:16px;">
           <h2 class="sec">Character editor</h2>
           <div class="field"><label for="fName">Name</label><input type="text" id="fName" maxlength="30" placeholder="Character name" /></div>
@@ -494,7 +525,8 @@
           <div id="clearTools"><button type="button" class="small-btn" id="clearAsk" disabled>Record a clear question</button>
           <small class="note">Up to 20 seconds · local Whisper + Ollama</small>
           <p id="clearResult" role="status" style="white-space:pre-wrap"></p>
-          <button type="button" class="small-btn" id="clearRead" hidden>Read answer aloud</button>
+          <button type="button" class="small-btn" id="clearRead" hidden>Read aloud (phone voice)</button>
+          <small class="note" id="clearReadNote" hidden>Phone voice, not Haru — Haru only speaks inside a live call.</small>
           <button type="button" class="small-btn" id="clearResume" hidden>Resume Haru</button></div>
           <div class="row2"><button class="big-btn ghost" id="liveMute">Mute mic</button><button class="big-btn" id="liveEnd">End call</button></div></section>
         </div>
@@ -644,15 +676,19 @@
 "use strict";
 /* ============================== Data ============================== */
 var COLORS = ["#c8501b","#0e7a6d","#205c9e","#7a4a12","#8c2f4e","#3d6b1f","#44403c","#9e2b25"];
+/* First-run characters are person names, not role labels — the roles and
+   traits stay as written. Ids are unchanged, so saved chats, scenes and the
+   interviewer setting keep working. Saved characters on a phone (including
+   Faiz's Eli) are never renamed by this list; see the migration in app.js. */
 var characters = [
-  { id:"alex", name:"Companion", role:"Your agent — helpful, straight-talking", trait:"Calm, capable and to the point. Knows your projects, keeps things organised, and never waffles.", greet:"What’s on your mind?", pitch:0.95, rate:1.0, color:COLORS[1], voice:"" },
-  { id:"emma", name:"Friend", role:"Best friend — warm and funny", trait:"Warm, quick-witted and always on your side. Loves a laugh, gives honest advice, keeps it light.", greet:"Hey you! Right, tell me everything.", pitch:1.15, rate:1.05, color:COLORS[0], voice:"" },
-  { id:"liam", name:"Mate", role:"Mate down the pub — banter", trait:"Easy-going, dry humour, football and food chat. Zero judgement, plenty of jokes.", greet:"Alright mate — what's occurring?", pitch:0.85, rate:1.0, color:COLORS[2], voice:"" },
-  { id:"sofia", name:"Coach", role:"Coach — focus and motivation", trait:"Direct, encouraging, allergic to excuses. Breaks big goals into small steps and checks in on them.", greet:"Okay. What are we getting done today?", pitch:1.05, rate:1.02, color:COLORS[4], voice:"" },
-  { id:"noah", name:"Storyteller", role:"Storyteller — mysteries & tales", trait:"Speaks in cliffhangers. Builds a mystery or story with you, one twist at a time.", greet:"I've been waiting to tell you this one… sit down.", pitch:0.9, rate:0.95, color:COLORS[6], voice:"" },
-  { id:"grace", name:"Family", role:"Gran — wise, kind, feeds everyone", trait:"Gentle, wise and practical. Solves most problems with tea, food and one good question.", greet:"Come in, love. Kettle's on — now, what's the matter?", pitch:1.1, rate:0.92, color:COLORS[3], voice:"" },
-  { id:"max", name:"Interviewer", role:"Interviewer — job practice", trait:"Professional and fair, but doesn't let you off easy. Asks one sharp question at a time and gives feedback.", greet:"Good to meet you. Let's begin — tell me about yourself.", pitch:0.92, rate:0.98, color:COLORS[7], voice:"" },
-  { id:"olivia", name:"Debater", role:"Debate partner — sharp thinker", trait:"Loves a good argument. Takes the other side on purpose, plays fair, and concedes when you land a point.", greet:"Pick a side. Any side. I'll take the other one.", pitch:1.08, rate:1.06, color:COLORS[5], voice:"" }
+  { id:"alex", name:"Alex", role:"Your agent — helpful, straight-talking", trait:"Calm, capable and to the point. Knows your projects, keeps things organised, and never waffles.", greet:"What’s on your mind?", pitch:0.95, rate:1.0, color:COLORS[1], voice:"" },
+  { id:"emma", name:"Emma", role:"Best friend — warm and funny", trait:"Warm, quick-witted and always on your side. Loves a laugh, gives honest advice, keeps it light.", greet:"Hey you! Right, tell me everything.", pitch:1.15, rate:1.05, color:COLORS[0], voice:"" },
+  { id:"liam", name:"Liam", role:"Mate down the pub — banter", trait:"Easy-going, dry humour, football and food chat. Zero judgement, plenty of jokes.", greet:"Alright mate — what's occurring?", pitch:0.85, rate:1.0, color:COLORS[2], voice:"" },
+  { id:"sofia", name:"Sofia", role:"Coach — focus and motivation", trait:"Direct, encouraging, allergic to excuses. Breaks big goals into small steps and checks in on them.", greet:"Okay. What are we getting done today?", pitch:1.05, rate:1.02, color:COLORS[4], voice:"" },
+  { id:"noah", name:"Noah", role:"Storyteller — mysteries & tales", trait:"Speaks in cliffhangers. Builds a mystery or story with you, one twist at a time.", greet:"I've been waiting to tell you this one… sit down.", pitch:0.9, rate:0.95, color:COLORS[6], voice:"" },
+  { id:"grace", name:"Grace", role:"Gran — wise, kind, feeds everyone", trait:"Gentle, wise and practical. Solves most problems with tea, food and one good question.", greet:"Come in, love. Kettle's on — now, what's the matter?", pitch:1.1, rate:0.92, color:COLORS[3], voice:"" },
+  { id:"max", name:"Max", role:"Interviewer — job practice", trait:"Professional and fair, but doesn't let you off easy. Asks one sharp question at a time and gives feedback.", greet:"Good to meet you. Let's begin — tell me about yourself.", pitch:0.92, rate:0.98, color:COLORS[7], voice:"" },
+  { id:"olivia", name:"Olivia", role:"Debate partner — sharp thinker", trait:"Loves a good argument. Takes the other side on purpose, plays fair, and concedes when you land a point.", greet:"Pick a side. Any side. I'll take the other one.", pitch:1.08, rate:1.06, color:COLORS[5], voice:"" }
 ];
 var defaultCallerNames = {grace:"Mum",max:"The boss",liam:"The garage",sofia:"A courier"};
 var SCENES = [
@@ -675,11 +711,11 @@ var EXCUSES = [
 ];
 
 var QUIZ = [
-  { q:"Quiz time! Question 1: What's the capital of Australia?", a:"Canberra — not Sydney, everyone falls for that one." },
-  { q:"Question 2: How many sides does a hexagon have?", a:"Six. Easy one." },
-  { q:"Question 3: What year did the first iPhone come out?", a:"2007. Ancient history now." },
-  { q:"Question 4: What's the chemical symbol for gold?", a:"Au — from the Latin 'aurum'." },
-  { q:"Last one, question 5: How many minutes in a full week?", a:"10,080. And that's the quiz — how did you do?" }
+  { q:"Quiz time! Question 1: What's the capital of Australia?", a:"Canberra — not Sydney, everyone falls for that one.", key:["canberra"] },
+  { q:"Question 2: How many sides does a hexagon have?", a:"Six. Easy one.", key:["6","six"] },
+  { q:"Question 3: What year did the first iPhone come out?", a:"2007. Ancient history now.", key:["2007"] },
+  { q:"Question 4: What's the chemical symbol for gold?", a:"Au — from the Latin 'aurum'.", key:["au"] },
+  { q:"Last one, question 5: How many minutes in a full week?", a:"10,080. And that's the quiz — how did you do?", key:["10080"] }
 ];
 
 /* ============================== State ============================== */
@@ -690,6 +726,7 @@ var state = {
   style: "ios",           /* ios | android */
   scene: null,
   quizStep: -1,
+  quizScore: 0,
   storyTurn: false,
   dialled: "",
   callerCharId: "alex",
@@ -718,7 +755,10 @@ function loadVoices(){
   var auto = document.createElement("option"); auto.value = ""; auto.textContent = "Auto (match pitch to character)"; sel.appendChild(auto);
   voiceList.forEach(function(v){
     var o = document.createElement("option");
-    o.value = v.name; o.textContent = v.name + " — " + v.lang;
+    /* Say which voices stay on the device: a network voice sends text to a
+       cloud speech service, which this app promises not to do by default. */
+    o.value = v.name;
+    o.textContent = v.name + " — " + v.lang + (v.localService === true ? " · on-device" : v.localService === false ? " · network" : "");
     sel.appendChild(o);
   });
   sel.value = keep;
@@ -732,6 +772,13 @@ function pickVoice(c){
     for (var i=0;i<voiceList.length;i++) if (voiceList[i].name===c.voice) return voiceList[i];
   }
   var en = voiceList.filter(function(v){ return /^en/i.test(v.lang); });
+  /* Prefer voices that live on this device: some phones also list network
+     voices, which would send text to a cloud service. localService is
+     undefined on browsers that don't report it, so only filter when at
+     least one voice says it is on-device. A voice picked by hand in the
+     character editor is always honoured (see the check above). */
+  var local = en.filter(function(v){ return v.localService === true; });
+  if (local.length) en = local;
   if (!en.length) return null;
   /* spread characters across the device's English voices by pitch */
   var idx = Math.min(en.length-1, Math.floor(((c.pitch - 0.5) / 1.3) * en.length));
@@ -757,6 +804,7 @@ function addMsg(text, who, speakIt){
   if (who === "them"){
     var b = document.createElement("button");
     b.className = "speak"; b.type = "button"; b.textContent = "▶ Hear it";
+    b.title = "Read aloud in the phone's voice, not Haru's";
     b.addEventListener("click", function(){ speak(text); });
     d.appendChild(document.createElement("br"));
     d.appendChild(b);
@@ -779,13 +827,16 @@ var WORK_CHIPS = ["Help me plan this", "Draft an email", "Explain it simply", "S
 function refreshChips(){ setChips(state.mode === "work" ? WORK_CHIPS : CHAT_CHIPS); }
 
 function funReply(text){
-  var c = active();
-  var t = text.toLowerCase();
   if (state.quizStep >= 0 && state.quizStep < QUIZ.length){
     var item = QUIZ[state.quizStep];
+    var said = text.toLowerCase().replace(/[^a-z0-9]/g, "");
+    var correct = item.key.some(function(k){ return said.indexOf(k) !== -1; });
+    if (correct) state.quizScore++;
+    var answered = state.quizStep + 1;
     state.quizStep++;
-    if (state.quizStep >= QUIZ.length){ state.quizStep = -1; refreshChips(); return item.a + " Quiz over — rematch any time from the Fun tab."; }
-    return item.a + "\n\n" + QUIZ[state.quizStep].q;
+    var score = "Score: " + state.quizScore + "/" + answered + (correct ? " — nice one!" : " — not quite");
+    if (state.quizStep >= QUIZ.length){ state.quizStep = -1; refreshChips(); return item.a + "\n\n" + score + "\nQuiz over — rematch any time from the Fun tab."; }
+    return item.a + "\n\n" + score + "\n\n" + QUIZ[state.quizStep].q;
   }
 }
 $("composer").addEventListener("submit", function(e){ e.preventDefault(); sendUser(inputEl.value); });
@@ -895,6 +946,11 @@ function renderBar(){
 function renderChars(){
   var box = $("charList"); box.innerHTML = "";
   var h = document.createElement("h2"); h.className = "sec"; h.textContent = "Character profiles"; box.appendChild(h);
+  if (!characters.length){
+    var none = document.createElement("p"); none.className = "note";
+    none.textContent = "No characters yet — tap “+ New character” below to create your first.";
+    box.appendChild(none);
+  }
   characters.forEach(function(c){
     var card = document.createElement("div"); card.className = "card";
     var av = document.createElement("div"); av.className = "avatar"; av.textContent = initials(c.name); av.style.background = c.color;
@@ -1137,20 +1193,41 @@ SCENES.forEach(function(sc){
   });
   sceneGrid.appendChild(b);
 });
+/* Roast and hype come from the active character, not a fixed script: they use
+   the character's name and trait, and the last thing the user said when there
+   is one. Everything is shown with textContent, so quoting the user is safe. */
+function lastUserLine(){
+  var items = threads[threadKey()] || [];
+  for (var i = items.length - 1; i >= 0; i--) if (items[i].role === "user") return items[i].content;
+  return "";
+}
+function roastLine(){
+  var c = active();
+  var said = lastUserLine();
+  if (said) return "A gentle roast from " + c.name + ": '" + said.slice(0, 80) + "' — said with total confidence, zero evidence, and I love that for you. That's as mean as I get.";
+  return "A gentle roast from " + c.name + " (" + c.trait.split(".")[0].toLowerCase() + "): you open fifteen tabs 'to read later' and we both know those tabs are in a museum now. There. That's as mean as I get.";
+}
+function hypeLine(){
+  var c = active();
+  var said = lastUserLine();
+  if (said) return c.name + " here. You just said '" + said.slice(0, 80) + "' — and that's exactly the kind of thing someone who gets things done says. You've handled every bad day so far, a 100% record. Go take the first small step.";
+  return c.name + " here. Listen: you've handled every single bad day you've ever had — that's a 100% record. Whatever's next, you're the person I'd bet on. Now go and take the first small step.";
+}
 document.querySelectorAll("[data-fun]").forEach(function(b){
   b.addEventListener("click", function(){
     setMode("chat"); state.scene = null; restoreChat(); var kind = b.getAttribute("data-fun");
     showView("chat");
     if (kind === "quiz"){
       state.quizStep = 0;
-      addMsg("Right — quiz mode. No Googling, I can tell. " + QUIZ[0].q, "them", true);
+      state.quizScore = 0;
+      addMsg("Right — quiz mode, five questions, and I'm keeping score. No Googling, I can tell. " + QUIZ[0].q, "them", true);
     } else if (kind === "story"){
       state.storyTurn = true;
       addMsg("Story rules: you write a line, I write a line. Start us off — any first line you like.", "them", true);
     } else if (kind === "roast"){
-      addMsg("A gentle roast, as requested: you open fifteen tabs 'to read later' and we both know those tabs are in a museum now. There. That's as mean as I get.", "them", true);
+      addMsg(roastLine(), "them", true);
     } else if (kind === "hype"){
-      addMsg("Listen. You've handled every single bad day you've ever had — that's a 100% record. Whatever's next, you're the person I'd bet on. Now go and take the first small step.", "them", true);
+      addMsg(hypeLine(), "them", true);
     }
   });
 });
@@ -1184,6 +1261,8 @@ $("veilExit").addEventListener("click", function(){
 });
 
 /* ============================== Init ============================== */
+/* About this app: the wording lives here so there is one place to change it. */
+$("aboutText").textContent = "Haku Chat is a phone companion that runs entirely on your own PC — calls, chats and transcriptions stay on your devices, nothing goes to the cloud. Built by Faiz, with Claude and with Muse as a contributor. Haru-4B does the talking, Ollama does the text chat, Whisper does the transcribing — all local.";
 </script>
 <script src="/mascot.js"></script>
 <script src="/app.js"></script>

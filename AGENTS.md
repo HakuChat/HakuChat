@@ -65,6 +65,8 @@ Write `<name>.ts.net:8844` into `.haru/phone-host.txt` (or set `HARU_PHONE_HOST`
 | --- | --- | --- |
 | Unit tests | `.venv/bin/python -m unittest tests.test_gateway tests.test_transcript -v` | All pass (the Whisper speed test skips unless `tests/question.wav` exists) |
 | Page | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8843/` | 200 |
+| PWA files | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8843/manifest.json` and `/sw.js` | 200 for both |
+| Health endpoint | `curl -s http://127.0.0.1:8843/api/health` | 200 with `ok`, `ollama`, `haru`, `whisper` fields — see [docs/SETUP-CHECKLIST.md](docs/SETUP-CHECKLIST.md) for the contract. |
 | Files are locked down | Request `/server.py` | 404 |
 | Streamed chat | `curl -N -X POST http://127.0.0.1:8843/api/chat -H "Content-Type: application/json" -d '{"mode":"chat","stream":true,"messages":[{"role":"user","content":"hi"}]}'` | Lines of `{"text":...}` ending in `{"done":true}` |
 | Phone | User opens the HTTPS address, presses **Call** | Hears the character, captions appear, End turns the mic indicator off |
@@ -75,7 +77,10 @@ Tell the user plainly what you couldn't test, usually the phone itself: speaker 
 
 | File | Contents |
 | --- | --- |
-| `server.py` | aiohttp gateway: `guard` middleware (host, origin and content-type checks), `/api/chat` (streams NDJSON), `/api/warm`, `/api/debrief`, `/api/question-audio`, the `/v1/dialogue` WebSocket relay to Haru (with the opt-in `AnswerSegmenter` transcript), and a fixed file allowlist in `asset()`. Add any new static file to that allowlist. |
+| `server.py` | aiohttp gateway: `guard` middleware (host, origin and content-type checks), `/api/chat` (streams NDJSON), `/api/warm`, `/api/debrief`, `/api/question-audio`, the `/v1/dialogue` WebSocket relay to Haru (with the opt-in `AnswerSegmenter` transcript), and a fixed file allowlist in `asset()`. Add any new static file to that allowlist. `/api/health` is implemented per `docs/SETUP-CHECKLIST.md`. |
+| `manifest.json`, `sw.js` | PWA shell: manifest plus a service worker that precaches only the app shell (never `/api/*`, `/v1/*` or audio). Bump the `CACHE` name in `sw.js` on any release that changes a shell file. PNG icons (`media/icon-192.png`, `media/icon-512.png`) are generated from `media/icon.svg` on a PC — don't invent them. |
+| `docs/BACKUP.md`, `docs/SETUP-CHECKLIST.md` | Backup/restore and the setup checklist are implemented against these specs — keep the format in step with them, don't improvise. |
+| `ATTRIBUTIONS.md`, `CONTRIBUTORS.md` | Every borrowed piece with source and licence; who built what. Add a row here when you borrow something. |
 | `index.html` | All markup and CSS, plus the original script: characters, scenes, dialler, call overlay, `showView`. |
 | `app.js` | Chat history and streaming, settings and identity, live calls (`startLive` / `hangup`), clear-question mode, interview practice and feedback. |
 | `mascot.js` | Mascot states (idle, thinking, reading, call) and mouth movement driven by Haru's playback loudness. |
