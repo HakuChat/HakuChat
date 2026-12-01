@@ -18,7 +18,7 @@ Thanks for helping. Small contributions are welcome: a new scene, a character, a
 
 ## Before opening a pull request
 
-1. `python -m unittest tests.test_transcript -v` passes.
+1. `python -m unittest tests.test_gateway tests.test_transcript -v` passes.
 2. Try your change at phone width (about 375 px), in light and dark mode, with no console errors.
 3. If it touches calls, test a real call and say what you tested and on what device.
 4. Describe what changed and why, and what you couldn't test.

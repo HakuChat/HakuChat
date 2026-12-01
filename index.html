@@ -429,7 +429,7 @@
       <div id="messages" aria-live="polite"></div>
       <div class="chips" id="chips"></div>
       <form class="composer" id="composer">
-        <button type="button" class="mic-btn" id="micBtn" title="Device dictation may use your phone’s speech provider" aria-label="Dictate with device speech recognition">
+        <button type="button" class="mic-btn" id="micBtn" title="Voice typing, transcribed on your PC" aria-label="Voice typing" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
         </button>
         <textarea id="input" aria-label="Message" maxlength="6000" rows="1" placeholder="Message…" enterkeyhint="send"></textarea>
@@ -796,19 +796,49 @@ inputEl.addEventListener("keydown", function(e){
   if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendUser(inputEl.value); }
 });
 
-/* Mic (device speech recognition, if the browser offers it) */
-var recog = null;
-if ("webkitSpeechRecognition" in window || "SpeechRecognition" in window){
-  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-  recog = new SR(); recog.lang = "en-GB"; recog.interimResults = false;
-  recog.onresult = function(ev){ inputEl.value = ev.results[0][0].transcript; sendUser(inputEl.value); };
-  recog.onend = function(){ $("micBtn").classList.remove("listening"); };
-  recog.onerror = function(){ $("micBtn").classList.remove("listening"); };
+/* Mic: voice typing transcribed by Whisper on your own PC. Audio never leaves your devices. */
+var dictation = null;
+async function stopDictation(transcribe){
+  var d = dictation; if (!d) return; dictation = null;
+  clearTimeout(d.timer);
+  d.stream.getTracks().forEach(function(t){ t.stop(); });
+  d.ctx.close();
+  $("micBtn").classList.remove("listening");
+  $("micBtn").setAttribute("aria-pressed", "false");
+  if (!transcribe) return;
+  toast("Writing down what you said…");
+  try {
+    var r = await fetch("/api/question-audio?rate=" + d.ctx.sampleRate, {method:"POST", body:new Blob(d.chunks, {type:"application/octet-stream"})});
+    if (!r.ok) throw Error((await r.text()).slice(0, 180));
+    var text = (await r.json()).text;
+    inputEl.value = (inputEl.value.trim() ? inputEl.value.trim() + " " : "") + text;
+    inputEl.focus();
+  } catch(e){ toast(e.message || "Couldn't write that down. Try again."); }
 }
-$("micBtn").addEventListener("click", function(){
-  if (!recog){ toast("Voice typing isn't available in this browser — typing works fine."); return; }
-  $("micBtn").classList.add("listening");
-  try { recog.start(); } catch(e){ $("micBtn").classList.remove("listening"); }
+$("micBtn").addEventListener("click", async function(){
+  if (dictation) return stopDictation(true);
+  if (!navigator.mediaDevices || !window.AudioWorkletNode){ toast("Voice typing needs the app's HTTPS address. Typing works fine."); return; }
+  var stream = null, ctx = null;
+  try {
+    ctx = new AudioContext();
+    await ctx.resume();
+    stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
+    await ctx.audioWorklet.addModule("/capture.js");
+    var node = new AudioWorkletNode(ctx, "haru-capture");
+    var d = dictation = {stream:stream, ctx:ctx, chunks:[]};
+    node.port.onmessage = function(e){ d.chunks.push(e.data); };
+    ctx.createMediaStreamSource(stream).connect(node);
+    node.connect(ctx.destination);
+    d.timer = setTimeout(function(){ if (dictation === d) stopDictation(true); }, 20000);
+    $("micBtn").classList.add("listening");
+    $("micBtn").setAttribute("aria-pressed", "true");
+    toast("Listening. Tap the mic again when you're done (20 seconds max).");
+  } catch(e){
+    if (stream) stream.getTracks().forEach(function(t){ t.stop(); });
+    if (ctx) ctx.close();
+    dictation = null;
+    toast("Microphone unavailable. Allow it for this site and try again.");
+  }
 });
 
 /* ============================== Mode ============================== */

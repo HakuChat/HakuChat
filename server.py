@@ -67,9 +67,19 @@ async def chat(request):
     if mode == "work" and data.get("brief"):
         system += "\nUser-supplied project brief:\n" + str(data["brief"])[:4000]
     messages = [{"role": "system", "content": system + "\n" + persona}]
-    for item in data["messages"][-16:]:
-        if item.get("role") in ("user", "assistant"):
-            messages.append({"role": item["role"], "content": str(item["content"])[:6000]})
+    # Keep the newest turns that fit: about 4 characters a token, leaving room for the
+    # 512-token reply in the 4,096-token window. Otherwise Ollama silently drops the start.
+    budget, history = max(12000 - len(messages[0]["content"]), 2000), []
+    for item in reversed(data["messages"][-16:]):
+        if item.get("role") not in ("user", "assistant"):
+            continue
+        content = str(item["content"])[:6000]
+        if history and len(content) > budget:
+            break
+        content = content[:budget]
+        history.append({"role": item["role"], "content": content})
+        budget -= len(content)
+    messages += reversed(history)
     if messages[-1]["role"] != "user":
         raise web.HTTPBadRequest()
     progressive = data.get("stream") is True
