@@ -24,8 +24,8 @@ def saved_phone_host():
 
 PHONE = os.getenv("HARU_PHONE_HOST") or saved_phone_host()
 PORT = int(os.getenv("HARU_PORT", "8843"))
-# Calls are capped at 120 s by Haru; the gateway closes any call still open 10 s after that.
-CALL_LIMIT_SECONDS = 130
+# Calls are capped at 600 s by Haru; the gateway closes any call still open 10 s after that.
+CALL_LIMIT_SECONDS = 610
 # Whisper model for the opt-in interview transcript and clear questions (CPU, int8).
 # A size name ("base.en") downloads once from Hugging Face; a folder path uses a local copy.
 STT_MODEL = os.getenv("HARU_STT_MODEL", "base.en")
@@ -317,7 +317,7 @@ async def dialogue(request):
 
         tasks = [asyncio.create_task(relay(phone, upstream, True)), asyncio.create_task(relay(upstream, phone, False))]
         try:
-            # Haru ends calls at 120 s itself; this backstop holds even if a future engine does not.
+            # Haru ends calls at 600 s itself; this backstop holds even if a future engine does not.
             await asyncio.wait(tasks, timeout=CALL_LIMIT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
         finally:
             for task in tasks:

@@ -15,7 +15,7 @@ up() { curl -fsS -o /dev/null --max-time 2 "$1"; }
 if ! up http://127.0.0.1:8842/health; then
   command -v "$SPEECH" >/dev/null || { echo "speech.cpp not found; set HARU_SPEECH_EXE (see README)"; exit 1; }
   nohup "$SPEECH" serve "$MODEL" --host 127.0.0.1 --port 8842 --device "$DEVICE" \
-    --max-seconds 120 --language en > .haru/voice.out 2> .haru/voice.log &
+    --max-seconds 600 --language en > .haru/voice.out 2> .haru/voice.log &
   i=0; until up http://127.0.0.1:8842/health; do i=$((i+1)); [ $i -gt 120 ] && { echo "Voice startup timed out; see .haru/voice.log"; exit 1; }; sleep 1; done
 fi
 if [ "$1" = "restart" ] && [ -f .haru/app.pid ]; then

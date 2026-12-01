@@ -15,7 +15,7 @@ Nothing goes to a cloud service. Your phone shows the screens and sends micropho
 | Tab | What it's for |
 | --- | --- |
 | **Chat** | Text with a character (friend, coach, interviewer, your own creation). Replies stream in word by word. A **Work** mode uses a project brief you paste in, kept separate from casual chat. A small robot mascot reacts while it thinks and reads aloud. |
-| **Call** | **Live call:** talk to a character by voice through Haru, up to two minutes per call. **Ring me later:** schedule an incoming call ("Mum" in 30 seconds, handy for escaping a meeting); your mic turns on only if you answer. **Interview practice:** a character interviews you for a job you describe, writes down your answers (optional, in memory only), then gives written feedback. **Pretend dialler:** type any number and it reaches your character. |
+| **Call** | **Live call:** talk to a character by voice through Haru, up to ten minutes per call. **Ring me later:** schedule an incoming call ("Mum" in 30 seconds, handy for escaping a meeting); your mic turns on only if you answer. **Interview practice:** a character interviews you for a job you describe, writes down your answers (optional, in memory only), then gives written feedback. **Pretend dialler:** type any number and it reaches your character. |
 | **Fun** | Role-play scenes, a quiz, a story you write together, a gentle roast, a hype-up, an excuse generator, and a privacy "veil" that turns the screen into a dull shopping list in one tap. |
 | **Settings** | App name, what characters call you, mascot name, which character runs interviews, and a full character editor (name, role, personality, first line, device voice, colour). |
 
@@ -50,6 +50,7 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 | Whisper transcribing an 8.4 s answer on the CPU | 0.6 s |
 | Haru's frame timing while Whisper runs | Unchanged (128 ms median gap for a 133 ms frame) |
 | First text reply once the model is loaded | About 0.2 s to the first words |
+| A full 10-minute call | 600 s of speech in 601 s; GPU memory +410 MB at the start, then about +2 MB a minute (peak 6.8 GB of 8 GB) |
 
 ---
 
@@ -119,8 +120,8 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 ## Known limits
 
 - **One live call at a time.** Haru holds a single conversation.
-- **Two minutes per call.** This keeps GPU memory bounded. Call again to continue.
-- **Keep the page in front.** Switching apps or locking the phone ends a call, and scheduled rings only fire while the page is open.
+- **Ten minutes per call.** Plenty for a conversation, and a stuck call can't hold Haru for long. Call again to continue.
+- **Keep the page in front.** The screen stays on during a call, but switching apps or pressing the power button ends it, and scheduled rings only fire while the page is open.
 - **English only for now,** although Haru itself speaks 9 languages; see the roadmap.
 - **Haru is a base model,** not an assistant. It's great at conversational rhythm but can drift off-topic or get facts wrong. Use **Record a clear question** when you need accuracy.
 

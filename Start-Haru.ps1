@@ -37,7 +37,7 @@ if (!(Test-HaruEndpoint 'http://127.0.0.1:8842/health')) {
     if (!$exe) { throw "speech.cpp not found. Install it (see README) and pass -SpeechExe C:\path\to\speech.exe" }
     $speechProcess = Start-Process -FilePath $exe -ArgumentList @(
         'serve', $Model, '--host', '127.0.0.1', '--port', '8842',
-        '--device', $Device, '--max-seconds', '120', '--language', 'en'
+        '--device', $Device, '--max-seconds', '600', '--language', 'en'
     ) -RedirectStandardError "$runDir\voice.log" -RedirectStandardOutput "$runDir\voice.out" -WindowStyle Hidden -PassThru
     for ($i=0; $i -lt 120 -and !(Test-HaruEndpoint 'http://127.0.0.1:8842/health'); $i++) {
         if ($speechProcess.HasExited) { throw "Voice startup failed. See .haru\voice.log" }

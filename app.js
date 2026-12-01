@@ -115,7 +115,9 @@ async function sendUser(value) {
 }
 
 let live = null;
-const CALL_SECONDS = 120;
+// Ten minutes per call. Measured 1 Dec 2026 on a GTX 1070: a full 600 s call grew Haru's memory by
+// about 410 MB at the start, then about 2 MB a minute, and kept real time throughout.
+const CALL_SECONDS = 600;
 let lastHangup = 0;
 const fmtLeft = s => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.max(0, s) % 60).padStart(2, "0");
 
@@ -123,7 +125,7 @@ const fmtLeft = s => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.max(0, 
 function renderLiveWho() {
   const c = active();
   $("liveWho").textContent = "You'll talk to " + c.name + (c.role ? ", " + c.role.split("—")[0].trim().toLowerCase() : "") +
-    ". Up to two minutes. Your microphone turns on when you press Call.";
+    ". Up to ten minutes. Your microphone turns on when you press Call.";
   $("liveBtn").textContent = "Call " + c.name + " now";
   $("liveAvatar").textContent = initials(c.name);
   $("liveAvatar").style.background = c.color;
@@ -145,6 +147,7 @@ function hangup(reason) {
   session.capture?.disconnect();
   session.socket?.close();
   session.ctx.close().catch(() => {});
+  session.wakeLock?.release().catch(() => {});
   $("liveBtn").disabled = false;
   $("interviewBtn").disabled = false;
   $("livePanel").hidden = true;
@@ -167,6 +170,9 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
   const session = live = {ctx, ready:false, received:0, sent:0, overlay:!!opts.overlay, interview:!!opts.interview, transcript:!!opts.transcript, turns:[], name:character.name, characterId:character.id};
   window.speechSynthesis?.cancel();
   utterance = null;
+  // Keep the screen on during a call: when it turns off, the phone stops the microphone
+  // and the page is hidden, which ends the call. Unsupported browsers just carry on.
+  navigator.wakeLock?.request("screen").then(lock => { if (live === session) session.wakeLock = lock; else lock.release(); }).catch(() => {});
   drawAgent();
   const playback = animateCall(session);
   const gate = session.voiceGain = ctx.createGain();
@@ -250,13 +256,13 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
             }, 1200);
             return;
           }
-          hangup(/max_seconds|frames of its max_seconds/i.test(text) ? "Two-minute limit reached. Call again to keep talking." : text);
+          hangup(/max_seconds|frames of its max_seconds/i.test(text) ? "Ten-minute limit reached. Call again to keep talking." : text);
         } else if (msg.type === "end") {
           const used = session.startedAt ? (Date.now() - session.startedAt) / 1000 : 0;
           session.ready = false;
           session.finishing = true;
           session.timeout = setTimeout(() => { if (session === live) hangup(used >= CALL_SECONDS - 3 ?
-            "Two-minute limit reached. Call again to keep talking." : "Call ended."); }, Math.max(0, next - ctx.currentTime) * 1000);
+            "Ten-minute limit reached. Call again to keep talking." : "Call ended."); }, Math.max(0, next - ctx.currentTime) * 1000);
         }
         return;
       }
