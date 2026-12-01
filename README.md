@@ -41,7 +41,7 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 | Tailscale Serve | Gives your PC a private HTTPS address that only your devices can reach. | Phones only allow the microphone on HTTPS. Tailscale gives you HTTPS without opening anything to the internet. |
 | `Start-Haru.ps1` / `start.sh` | Starts the voice engine and the gateway. `-Restart` restarts only the gateway. | Reloading Haru takes about 6.6 GB of GPU memory and a while; the gateway restarts in seconds. |
 
-**Measured on one test PC** (GTX 1070 8 GB, Haru-4B Q8_0, speech.cpp 0.11.3). Your numbers will differ.
+**Measured on one test PC** (GTX 1070 8 GB, Haru-4B Q8_0, speech.cpp 0.11.3). Your numbers will differ. The Whisper time and frame timing come from `tests/bench_haru_with_stt.py` and `tests/test_transcript.py` (bring your own recording); the other rows were one-off measurements by hand, with no script yet.
 
 | Check | Result |
 | --- | --- |

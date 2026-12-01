@@ -63,7 +63,7 @@ Set `HARU_PHONE_HOST=<name>.ts.net:8844` for the gateway, then restart it (`Star
 
 | Test | How | Pass |
 | --- | --- | --- |
-| Unit tests | `.venv/bin/python -m unittest tests.test_transcript -v` | All pass (the Whisper speed test skips unless `tests/question.wav` exists) |
+| Unit tests | `.venv/bin/python -m unittest tests.test_gateway tests.test_transcript -v` | All pass (the Whisper speed test skips unless `tests/question.wav` exists) |
 | Page | `curl -s -o /dev/null -w "%{http_code}" http://127.0.0.1:8843/` | 200 |
 | Files are locked down | Request `/server.py` | 404 |
 | Streamed chat | `curl -N -X POST http://127.0.0.1:8843/api/chat -H "Content-Type: application/json" -d '{"mode":"chat","stream":true,"messages":[{"role":"user","content":"hi"}]}'` | Lines of `{"text":...}` ending in `{"done":true}` |
