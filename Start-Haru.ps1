@@ -23,6 +23,9 @@ $python = if (Test-Path -LiteralPath $venvPython) { $venvPython } else { (Get-Co
 if ($Restart) {
     $owner = (Get-NetTCPConnection -LocalAddress 127.0.0.1 -LocalPort 8843 -State Listen -ErrorAction SilentlyContinue).OwningProcess
     if ($owner) {
+        # Only stop our own gateway: a Python process running server.py. Anything else on 8843 is left alone.
+        $cmd = (Get-CimInstance Win32_Process -Filter "ProcessId=$owner").CommandLine
+        if ($cmd -notmatch 'server\.py') { throw "Port 8843 is used by another program (process $owner), not the Haku Chat gateway. Close that program, then try again." }
         Stop-Process -Id $owner -Force
         for ($i=0; $i -lt 10 -and (Test-HaruEndpoint 'http://127.0.0.1:8843/'); $i++) { Start-Sleep -Milliseconds 500 }
         Write-Output "Stopped the old app gateway (process $owner)."

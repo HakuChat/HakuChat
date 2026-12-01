@@ -36,10 +36,10 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 | Part | Job | Why it's built this way |
 | --- | --- | --- |
 | `index.html`, `app.js`, `mascot.js` | Every screen. Characters, chats and settings are saved in the phone's browser. | One page, no build step, nothing to compile. Edit and reload. |
-| `capture.js` | Streams the microphone as raw audio in small, steady chunks. | Haru needs a smooth 24 kHz stream. The browser's usual recorder sends bursts, which makes calls stutter. |
+| `capture.js` | Streams the microphone as raw audio in small, steady chunks. | Haru needs a smooth, steady stream (at the phone's own sample rate, usually 48 kHz, which the app tells Haru). The browser's usual recorder sends bursts, which makes calls stutter. |
 | `server.py` | Serves the app; relays calls to Haru; sends chat to Ollama; runs Whisper only when you opt in. | Haru and Ollama listen only on the PC. The gateway is the single, guarded door: it checks the host and origin, and serves only a fixed list of files. |
 | Tailscale Serve | Gives your PC a private HTTPS address that only your devices can reach. | Phones only allow the microphone on HTTPS. Tailscale gives you HTTPS without opening anything to the internet. |
-| `Start-Haru.ps1` / `start.sh` | Starts the voice engine and the gateway. `-Restart` restarts only the gateway. | Reloading Haru takes about 6.6 GB of GPU memory and a while; the gateway restarts in seconds. |
+| `Start-Haru.ps1` / `start.sh` | Starts the voice engine and the gateway. `-Restart` (or `./start.sh restart`) restarts only the gateway, and never stops another program. | Reloading Haru takes about 6.6 GB of GPU memory and a while; the gateway restarts in seconds. |
 
 **Measured on one test PC** (GTX 1070 8 GB, Haru-4B Q8_0, speech.cpp 0.11.3). Your numbers will differ. The Whisper time and frame timing come from `tests/bench_haru_with_stt.py` and `tests/test_transcript.py` (bring your own recording); the other rows were one-off measurements by hand, with no script yet.
 
@@ -84,18 +84,20 @@ During a live call you can also press **Record a clear question**. Haru goes qui
    ```
    tailscale serve --bg --https=8844 http://127.0.0.1:8843
    ```
-   Then tell the gateway the address your phone will open, and restart it:
+   Then save the address your phone will open, and restart the gateway:
    ```
-   set HARU_PHONE_HOST=your-pc.your-tailnet.ts.net:8844   (Windows: setx to keep it)
-   .\Start-Haru.ps1 -Restart
+   Set-Content .haru\phone-host.txt your-pc.your-tailnet.ts.net:8844   (Windows PowerShell)
+   echo your-pc.your-tailnet.ts.net:8844 > .haru/phone-host.txt        (Linux/macOS)
+   .\Start-Haru.ps1 -Restart                                           (Linux/macOS: ./start.sh restart)
    ```
+   The file survives restarts. `HARU_PHONE_HOST`, if set, takes priority. If your phone gets "This address is not set up", `.haru/app.log` names the address it tried.
 5. On your phone, open `https://your-pc.your-tailnet.ts.net:8844`, go to **Settings**, enter your name, and press **Call**.
 
 ## Settings (environment variables)
 
 | Variable | Default | What it does |
 | --- | --- | --- |
-| `HARU_PHONE_HOST` | *(empty: PC only)* | The `host:port` your phone opens. Any other host is refused. |
+| `HARU_PHONE_HOST` | *(from `.haru/phone-host.txt`, else PC only)* | The `host:port` your phone opens. Any other host is refused. |
 | `HARU_PORT` | `8843` | Gateway port. |
 | `HARU_TEXT_MODEL` | `lfm3:1.7b-q4_K_M` | Ollama model for chat and work. |
 | `HARU_DEBRIEF_MODEL` | same as text model | Model that writes interview feedback. |
@@ -112,6 +114,7 @@ During a live call you can also press **Record a clear question**. Haru goes qui
 - Call audio is streamed live and **not recorded**. The only exception is when you tick **Write down my answers** for an interview, or press **Record a clear question**. Then Whisper transcribes on the PC, in memory only, and nothing is written to disk.
 - Your microphone turns on only when you press Call or answer an incoming call. Declining keeps it off.
 - The gateway listens only on `127.0.0.1`. Tailscale Serve is the only way in, and only your own devices can use it.
+- There is no login: being on your tailnet *is* the key. Anyone you add to your tailnet can open the app, use the mic and read chats saved on that device, so only share your tailnet with people you'd trust with that.
 
 ## Known limits
 

@@ -85,6 +85,39 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
         self.assertLessEqual(sum(len(m["content"]) for m in messages), 12000)
         self.assertTrue(messages[-2]["content"].startswith("turn 14"), "newest turns are kept first")
 
+    async def test_malformed_chat_gets_400_not_a_crash(self):
+        for body in ("not json", "[]", '{"mode": "chat"}', '{"mode": "chat", "messages": "hi"}',
+                     '{"mode": "chat", "messages": [5, null]}', '{"mode": "chat", "messages": []}'):
+            self.assertEqual(await self.status("POST", "/api/chat", headers=JSON, data=body), 400, body)
+        self.assertEqual(await self.status("POST", "/api/debrief", headers=JSON, data="[]"), 400)
+
+    async def test_security_headers_are_set(self):
+        async with self.client.get("/", headers=HOST) as r:
+            self.assertEqual(r.headers["X-Content-Type-Options"], "nosniff")
+            self.assertEqual(r.headers["X-Frame-Options"], "DENY")
+
+    async def test_garbled_call_message_does_not_end_the_call(self):
+        async def fake_haru(request):
+            ws = web.WebSocketResponse()
+            await ws.prepare(request)
+            async for msg in ws:  # echo everything back, like a voice engine answering
+                await (ws.send_str(msg.data) if msg.type == 1 else ws.send_bytes(msg.data))
+            return ws
+
+        voice = web.Application()
+        voice.add_routes([web.get("/v1/dialogue", fake_haru)])
+        haru = TestServer(voice)
+        await haru.start_server()
+        server.VOICE_URL = str(haru.make_url("")).rstrip("/")
+        try:
+            async with self.client.ws_connect("/v1/dialogue?transcript=1", headers=HOST) as ws:
+                await ws.send_str("this is not json")
+                self.assertEqual((await ws.receive(timeout=5)).data, "this is not json")
+                await ws.send_bytes(b"\x00\x00" * 64)
+                self.assertEqual((await ws.receive(timeout=5)).data, b"\x00\x00" * 64)
+        finally:
+            await haru.close()
+
     async def test_short_history_is_sent_whole(self):
         history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}, {"role": "user", "content": "how are you?"}]
         async with self.client.post("/api/chat", headers=JSON, json={"mode": "chat", "persona": "Max", "messages": history}) as r:

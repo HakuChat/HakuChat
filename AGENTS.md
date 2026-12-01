@@ -57,7 +57,7 @@ tailscale serve --bg --https=8844 http://127.0.0.1:8843
 tailscale serve status            # note the https://<name>.ts.net:8844 address
 ```
 
-Set `HARU_PHONE_HOST=<name>.ts.net:8844` for the gateway, then restart it (`Start-Haru.ps1 -Restart`, or stop and rerun `start.sh`). The gateway refuses any other host name; that's deliberate.
+Write `<name>.ts.net:8844` into `.haru/phone-host.txt` (or set `HARU_PHONE_HOST`, which takes priority), then restart the gateway (`Start-Haru.ps1 -Restart` or `./start.sh restart`). The file keeps it across restarts from new terminals. The gateway refuses any other host name, and logs the refused name to `.haru/app.log`; that's deliberate.
 
 ## 4. Verify before saying "done"
 

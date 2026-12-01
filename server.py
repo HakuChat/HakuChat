@@ -1,6 +1,7 @@
 import asyncio
 import json
 import os
+import sys
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -11,8 +12,20 @@ ROOT = Path(__file__).resolve().parent
 MODEL = os.getenv("HARU_TEXT_MODEL", "lfm3:1.7b-q4_K_M")
 DEBRIEF_MODEL = os.getenv("HARU_DEBRIEF_MODEL", MODEL)
 # The address your phone opens, e.g. "my-pc.tailnet-name.ts.net:8844". Empty = this PC only.
-PHONE = os.getenv("HARU_PHONE_HOST", "")
+def saved_phone_host():
+    """.haru/phone-host.txt, so the address survives restarts from a new terminal."""
+    try:
+        raw = (ROOT / ".haru" / "phone-host.txt").read_bytes()
+    except OSError:
+        return ""
+    # Windows PowerShell 5 writes UTF-16 with a byte-order mark; everything else writes UTF-8.
+    return raw.decode("utf-16" if raw.startswith((b"\xff\xfe", b"\xfe\xff")) else "utf-8-sig").strip()
+
+
+PHONE = os.getenv("HARU_PHONE_HOST") or saved_phone_host()
 PORT = int(os.getenv("HARU_PORT", "8843"))
+# Calls are capped at 120 s by Haru; the gateway closes any call still open 10 s after that.
+CALL_LIMIT_SECONDS = 130
 # Whisper model for the opt-in interview transcript and clear questions (CPU, int8).
 # A size name ("base.en") downloads once from Hugging Face; a folder path uses a local copy.
 STT_MODEL = os.getenv("HARU_STT_MODEL", "base.en")
@@ -24,7 +37,9 @@ VOICE_URL = os.getenv("HARU_VOICE_URL", "http://127.0.0.1:8842")
 @web.middleware
 async def guard(request, handler):
     if request.host not in {PHONE, f"127.0.0.1:{PORT}", f"localhost:{PORT}"} - {""}:
-        raise web.HTTPForbidden()
+        print(f"Refused a request for {request.host!r}. If that is your phone's address, "
+              "put it in .haru/phone-host.txt (see README) and restart.", file=sys.stderr, flush=True)
+        raise web.HTTPForbidden(text="This address is not set up. See the PC's .haru/app.log.")
     origin = request.headers.get("Origin")
     if origin and urlsplit(origin).netloc != request.host:
         raise web.HTTPForbidden()
@@ -34,6 +49,7 @@ async def guard(request, handler):
     response = await handler(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
+    response.headers["X-Content-Type-Options"] = "nosniff"
     return response
 
 
@@ -54,8 +70,21 @@ async def warm_chat(request):
     return web.json_response({})
 
 
+async def read_json(request):
+    """The request body as a JSON object, or a plain 400 instead of a crash."""
+    try:
+        data = await request.json()
+    except ValueError:
+        raise web.HTTPBadRequest(text="Send a JSON object.")
+    if not isinstance(data, dict):
+        raise web.HTTPBadRequest(text="Send a JSON object.")
+    return data
+
+
 async def chat(request):
-    data = await request.json()
+    data = await read_json(request)
+    if not isinstance(data.get("messages"), list):
+        raise web.HTTPBadRequest(text="Send a list of messages.")
     mode = data.get("mode")
     if mode not in ("work", "chat"):
         raise web.HTTPBadRequest()
@@ -71,7 +100,7 @@ async def chat(request):
     # 512-token reply in the 4,096-token window. Otherwise Ollama silently drops the start.
     budget, history = max(12000 - len(messages[0]["content"]), 2000), []
     for item in reversed(data["messages"][-16:]):
-        if item.get("role") not in ("user", "assistant"):
+        if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
             continue
         content = str(item["content"])[:6000]
         if history and len(content) > budget:
@@ -257,7 +286,10 @@ async def dialogue(request):
             async for msg in source:
                 if msg.type == WSMsgType.TEXT:
                     if want_transcript:
-                        event_type = json.loads(msg.data).get("type")
+                        try:
+                            event_type = json.loads(msg.data).get("type")
+                        except (ValueError, AttributeError):
+                            event_type = None  # one malformed frame must not end the call
                         if from_phone and event_type == "finish_transcript":
                             await finish_transcript()
                             await phone.send_json({"type":"transcript_done"})
@@ -285,7 +317,8 @@ async def dialogue(request):
 
         tasks = [asyncio.create_task(relay(phone, upstream, True)), asyncio.create_task(relay(upstream, phone, False))]
         try:
-            await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            # Haru ends calls at 120 s itself; this backstop holds even if a future engine does not.
+            await asyncio.wait(tasks, timeout=CALL_LIMIT_SECONDS, return_when=asyncio.FIRST_COMPLETED)
         finally:
             for task in tasks:
                 task.cancel()
@@ -305,7 +338,7 @@ DEBRIEF_SYSTEM = (
 
 
 async def debrief(request):
-    data = await request.json()
+    data = await read_json(request)
     turns = [t for t in data.get("turns", []) if isinstance(t, dict) and t.get("who") in ("max", "you")][-40:]
     answers = [str(t.get("text", "")).strip() for t in turns if t["who"] == "you"]
     if not any(answers):
@@ -348,4 +381,13 @@ app.cleanup_ctx.append(client)
 app.add_routes([web.post("/api/chat", chat), web.post("/api/question-audio", question_audio), web.post("/api/warm", warm_chat), web.post("/api/debrief", debrief),
                 web.get("/v1/dialogue", dialogue), web.get("/{asset:.*}", asset)])
 if __name__ == "__main__":
+    if not PHONE:
+        print("No phone address set: only this PC can open the app. See README step 4.", file=sys.stderr, flush=True)
+    for name, url in (("HARU_OLLAMA_URL", OLLAMA_URL), ("HARU_VOICE_URL", VOICE_URL)):
+        if urlsplit(url).hostname not in ("127.0.0.1", "localhost", "::1"):
+            print(f"Warning: {name} points off this PC ({url}). Chat or call audio will be sent there.",
+                  file=sys.stderr, flush=True)
+    # Lets the start scripts restart this gateway without touching any other program.
+    (ROOT / ".haru").mkdir(exist_ok=True)
+    (ROOT / ".haru" / "app.pid").write_text(str(os.getpid()))
     web.run_app(app, host="127.0.0.1", port=PORT, access_log=None)

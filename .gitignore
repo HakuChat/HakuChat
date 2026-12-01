@@ -7,3 +7,11 @@ __pycache__/
 *.wav
 *.gguf
 *.bin
+*.mp3
+*.m4a
+*.ogg
+# Secrets, logs and OS clutter
+.env
+*.log
+.DS_Store
+Thumbs.db
