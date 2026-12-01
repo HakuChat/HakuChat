@@ -153,11 +153,11 @@ Rules for the exporter:
 All error strings go through the app's existing `toast()` path. Never
 show a stack trace or raw JSON to the user.
 
-## Settings UI text (draft for the frontend worker)
+## Settings UI text (draft)
 
 Place a **Backup & restore** section in Settings, after the character
 editor and the "Profiles and settings are saved in this browser." note.
-Use these exact words unless the frontend worker finds a clearer phrasing
+Use these exact words unless a clearer phrasing is found
 — the privacy warning in particular must not be softened:
 
 > **Backup & restore**

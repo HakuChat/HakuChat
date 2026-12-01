@@ -15,10 +15,10 @@ you can), or **red** (broken — fix this before going on). A red check
 blocks the stage after it: the checklist is fail-closed, so the user is
 never told "done" while something essential is down.
 
-## The `/api/health` contract (for the backend worker)
+## The `/api/health` contract 
 
 `GET /api/health`, same host/origin guard as the other endpoints, no
-request body, JSON response. Proposed shape — the backend worker may
+request body, JSON response. Proposed shape — the gateway may
 extend it, but must not rename these fields once the UI depends on them:
 
 ```json
@@ -31,7 +31,7 @@ extend it, but must not rename these fields once the UI depends on them:
   "textModel": "lfm3:1.7b-q4_K_M",
   "voiceModel": "haru-4b:q8_0",
   "detail": {
-    "ollama": "Ollama 0.x up, model lfm3:1.7b-q4_K_M loaded",
+    "ollama": "Ollama 0.x up, model lfm3:1.7b-q4_K_M available",
     "haru": "speech.cpp answering on 127.0.0.1:8842",
     "whisper": "base.en downloaded, loads on first use"
   }
@@ -145,7 +145,7 @@ rows are amber and what they mean ("Whisper will download on first use
 — that's fine"). If anything is red, there is no Done screen: the
 failing stage stays open with its fix.
 
-## UI text (draft for the frontend worker)
+## UI text (draft)
 
 - Screen title: **"Is everything working?"** — not "Diagnostics" or
   "Health". Plain words, per CONTRIBUTING.md.
@@ -162,15 +162,15 @@ failing stage stays open with its fix.
 
 ## Implementation checklist (for the integrator)
 
-- [ ] Backend worker: implement `GET /api/health` per the contract
+- [ ] Gateway: implement `GET /api/health` per the contract
       above; add it to the gateway test suite (healthy engines → 200
       with `ok: true`; Ollama down → `ok: false`, `ollama: "down"`).
-- [ ] Frontend worker: first-run screen + Settings → Check setup, five
+- [ ] App: first-run screen + Settings → Check setup, five
       stages, red/amber/green states, `Check again` button.
 - [ ] Wire stage 3 to a real call: the "I heard them" confirmation only
       appears after a call ends.
 - [ ] If `/api/health` returns 404 (old gateway), show the "not
       available yet" message — never fake the checks.
-- [ ] Manual test on Faiz's PC: stop Ollama → checklist goes red on the
+- [ ] Manual test on the owner's PC: stop Ollama → checklist goes red on the
       Ollama row with the right fix; stop Haru → red on the voice row;
       start both → green; make a real call → stage 3 confirms.

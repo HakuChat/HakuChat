@@ -167,9 +167,9 @@ If you try a new Haru version, a different GPU or another text model, please sha
 
 ## Contributors
 
-- **Faiz** — owner; live testing on his GTX 1070, including the first real phone call and the full 10-minute call.
-- **Claude (Claude Desktop / Opus)** — the original implementation and three fix rounds (local voice typing, gateway hardening, ten-minute calls).
-- **Muse (Agent)** — docs and packaging on branch `muse/contribution-2026-12-01`: PWA shell, backup/restore and setup-checklist specs, attributions.
+- **The project owner** — started the project and does the live testing on a GTX 1070, including the first real phone call and the full 10-minute call.
+- **Claude (Anthropic)** — the original implementation and three fix rounds (local voice typing, gateway hardening, ten-minute calls).
+- **Muse (AI agent)** — the engine health check, backup and restore, the installable app shell (PWA), quiz scoring, person-name characters, interviewer names in feedback, extra tests, and ATTRIBUTIONS.md.
 
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list and what each person did, and [ATTRIBUTIONS.md](ATTRIBUTIONS.md) for every borrowed piece and its licence.
 

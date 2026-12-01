@@ -77,15 +77,13 @@ async def guard(request, handler):
     if request.method == "POST" and request.content_type != expected_type:
         raise web.HTTPUnsupportedMediaType()
     response = await handler(request)
-    # Cache headers: API and call traffic must never be cached (no-store), but
-    # the static app shell has to be cacheable or the service worker cannot
-    # precache it (the Cache API refuses no-store responses) and PWA install
-    # fails. sw.js itself is never cached long, so updates reach the phone.
-    if request.path == "/sw.js":
+    # API and call traffic is never stored. App files may be kept for offline
+    # use, but "no-cache" makes the phone check for a newer copy every time
+    # (a cheap 304 when nothing changed), so a fix on the PC reaches the phone
+    # on the next load instead of up to an hour later.
+    if request.path in {"/", "/index.html", "/app.js", "/capture.js", "/mascot.js",
+                        "/manifest.json", "/sw.js"} or request.path.startswith("/media/"):
         response.headers["Cache-Control"] = "no-cache"
-    elif request.path in {"/", "/index.html", "/app.js", "/capture.js", "/mascot.js",
-                          "/manifest.json"} or request.path.startswith("/media/"):
-        response.headers["Cache-Control"] = "public, max-age=3600"
     else:
         response.headers["Cache-Control"] = "no-store"
     response.headers["X-Frame-Options"] = "DENY"
@@ -145,8 +143,9 @@ async def _ollama_status(session):
         names = [m.get("name") for m in body.get("models", []) if isinstance(m, dict)]
         if MODEL not in names:
             return "wrong-model", version, f"Ollama is up but model {MODEL} is not pulled yet"
-    loaded = f"Ollama {version} up, model {MODEL} loaded" if version else f"Ollama up, model {MODEL} loaded"
-    return "ok", version, loaded
+    # "available" = pulled and ready to load; whether it sits in memory right now is not checked.
+    available = f"Ollama {version} up, model {MODEL} available" if version else f"Ollama up, model {MODEL} available"
+    return "ok", version, available
 
 
 async def _haru_status(session):

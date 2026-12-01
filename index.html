@@ -678,8 +678,8 @@
 var COLORS = ["#c8501b","#0e7a6d","#205c9e","#7a4a12","#8c2f4e","#3d6b1f","#44403c","#9e2b25"];
 /* First-run characters are person names, not role labels — the roles and
    traits stay as written. Ids are unchanged, so saved chats, scenes and the
-   interviewer setting keep working. Saved characters on a phone (including
-   Faiz's Eli) are never renamed by this list; see the migration in app.js. */
+   interviewer setting keep working. Characters already saved on a phone are
+   never renamed by this list; see the migration in app.js. */
 var characters = [
   { id:"alex", name:"Alex", role:"Your agent — helpful, straight-talking", trait:"Calm, capable and to the point. Knows your projects, keeps things organised, and never waffles.", greet:"What’s on your mind?", pitch:0.95, rate:1.0, color:COLORS[1], voice:"" },
   { id:"emma", name:"Emma", role:"Best friend — warm and funny", trait:"Warm, quick-witted and always on your side. Loves a laugh, gives honest advice, keeps it light.", greet:"Hey you! Right, tell me everything.", pitch:1.15, rate:1.05, color:COLORS[0], voice:"" },
@@ -829,8 +829,8 @@ function refreshChips(){ setChips(state.mode === "work" ? WORK_CHIPS : CHAT_CHIP
 function funReply(text){
   if (state.quizStep >= 0 && state.quizStep < QUIZ.length){
     var item = QUIZ[state.quizStep];
-    var said = text.toLowerCase().replace(/[^a-z0-9]/g, "");
-    var correct = item.key.some(function(k){ return said.indexOf(k) !== -1; });
+    var words = text.toLowerCase().replace(/,/g, "").match(/[a-z0-9]+/g) || [];
+    var correct = item.key.some(function(k){ return words.indexOf(k) !== -1; });
     if (correct) state.quizScore++;
     var answered = state.quizStep + 1;
     state.quizStep++;
@@ -1262,7 +1262,7 @@ $("veilExit").addEventListener("click", function(){
 
 /* ============================== Init ============================== */
 /* About this app: the wording lives here so there is one place to change it. */
-$("aboutText").textContent = "Haku Chat is a phone companion that runs entirely on your own PC — calls, chats and transcriptions stay on your devices, nothing goes to the cloud. Built by Faiz, with Claude and with Muse as a contributor. Haru-4B does the talking, Ollama does the text chat, Whisper does the transcribing — all local.";
+$("aboutText").textContent = "Haku Chat is a phone companion that runs entirely on your own PC — calls, chats and transcriptions stay on your devices, nothing goes to the cloud. Built by its owner with Claude, and with Muse as a contributor. Haru-4B does the talking, Ollama does the text chat, Whisper does the transcribing — all local.";
 </script>
 <script src="/mascot.js"></script>
 <script src="/app.js"></script>
