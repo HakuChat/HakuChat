@@ -7,7 +7,7 @@ Ideas, roughly in order of how much they'd help. None of them is promised. Open 
 - **New Haru versions.** Test each release (base, instruction-tuned, new quantisations), record speed and VRAM, and update the recommended tag.
 - **More languages.** Haru speaks 9 languages; the app currently pins English. Add a language picker that sets `language` for the call and the matching Whisper model.
 - **Custom voices.** speech.cpp can take a short reference clip. Add a per-character voice slot, with a clear consent note.
-- **Longer calls.** Lift the two-minute cap when the engine handles longer sessions without growing memory use.
+- **Longer calls.** Calls are 10 minutes now (memory barely grows). Beyond that, the question is how well Haru keeps track of a long conversation.
 
 ## App
 
