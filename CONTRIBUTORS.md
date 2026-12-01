@@ -32,7 +32,7 @@ on 1 Dec 2026:
 
 ## Muse (AI agent)
 
-Contributed from branch `muse/contribution-2026-12-01` (commit `feecbdc` here):
+Contributed from branch `muse/contribution-2026-12-01` (commit `5a78f44` here):
 
 - **Gateway:** `/api/health` (Ollama, Haru and Whisper status without loading a
   model to check), warm-up reports its result instead of swallowing failures,
