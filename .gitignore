@@ -1,0 +1,9 @@
+# Runtime logs and process output
+.haru/
+# Python
+.venv/
+__pycache__/
+# Recordings and models stay local
+*.wav
+*.gguf
+*.bin

@@ -1,0 +1,455 @@
+"use strict";
+function readSaved(key, fallback) {
+  try { return JSON.parse(localStorage.getItem(key)) ?? fallback; }
+  catch { return fallback; }
+}
+characters = readSaved("haru.characters", characters);
+state.sound = readSaved("haru.sound", true) !== false;
+$("soundBtn").setAttribute("aria-pressed", String(state.sound));
+for (const c of characters) {
+  c.callerName ??= defaultCallerNames[c.id] || "";
+}
+const identity = Object.assign({app:"Haku Chat", owner:"", mascot:"Agent", interviewer:"max"}, readSaved("haru.identity", {}));
+function interviewer() { return charById(identity.interviewer); }
+function refreshIdentity() {
+  document.title = identity.app;
+  $("brandName").textContent = identity.app;
+  $("mascotName").textContent = identity.mascot;
+  $("appNameInput").value = identity.app;
+  $("ownerInput").value = identity.owner;
+  $("mascotInput").value = identity.mascot;
+  $("interviewerSelect").replaceChildren(...characters.map(c => new Option(c.name, c.id)));
+  $("interviewerSelect").value = interviewer().id;
+  $("interviewBtn").textContent = "Interview with " + interviewer().name;
+  renderLiveWho();
+}
+$("identityForm").onsubmit = e => {
+  e.preventDefault();
+  const app = $("appNameInput").value.trim(), mascot = $("mascotInput").value.trim();
+  if (!app || !mascot) return toast("Enter an app name and a mascot name.");
+  Object.assign(identity,{app, mascot, owner:$("ownerInput").value.trim(), interviewer:$("interviewerSelect").value});
+  localStorage.setItem("haru.identity", JSON.stringify(identity));
+  refreshIdentity(); toast("Settings saved");
+};
+$("briefText").value = readSaved("haru.brief", "");
+$("briefText").oninput = () => localStorage.setItem("haru.brief", JSON.stringify($("briefText").value));
+const threads = readSaved("haru.threads", {});
+const pending = new Map();
+function threadKey() { return [state.mode, state.activeId, state.scene || ""].join("/"); }
+function restoreChat() {
+  messagesEl.replaceChildren();
+  const items = threads[threadKey()] || [];
+  if (!items.length) addMsg(state.mode === "work" ? "What are we working on? Paste your notes or a draft." : active().greet, "them");
+  for (const item of items) addMsg(item.content, item.role === "user" ? "me" : "them");
+  const turn = pending.get(threadKey());
+  if (turn) { addMsg(turn.text, "me"); messagesEl.append(turn.progress); }
+  drawAgent();
+}
+async function post(path, data) {
+  const response = await fetch("/api/" + path, {
+    method: "POST", headers: {"Content-Type":"application/json"},
+    body: JSON.stringify(data), cache:"no-store"
+  });
+  if (!response.ok) throw Error((await response.text()).slice(0, 160));
+  return response.json();
+}
+async function streamReply(data, onText) {
+  const response = await fetch("/api/chat", {method:"POST", headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({...data, stream:true})});
+  if (!response.ok) throw Error((await response.text()).slice(0,160));
+  // The previous gateway can still serve the page during an upgrade.
+  if (response.headers.get("content-type")?.includes("application/json")) return (await response.json()).reply;
+  const reader = response.body.getReader(), decoder = new TextDecoder();
+  let tail = "", reply = "";
+  try {
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) throw Error("Reply interrupted. Please retry.");
+      const lines = (tail + decoder.decode(value, {stream:true})).split("\n");
+      tail = lines.pop();
+      for (const line of lines) {
+        const event = JSON.parse(line);
+        if (event.error) throw Error(event.error);
+        if (event.text) { reply += event.text; onText(reply); }
+        if (event.done) return reply.trim();
+      }
+    }
+  } finally { reader.releaseLock(); }
+}
+async function sendUser(value) {
+  const text = value.trim().slice(0, 6000);
+  const key = threadKey();
+  if (!text) return;
+  if (pending.has(key)) return toast("Wait for the current reply.");
+  const items = threads[key] ||= [];
+  const message = {role:"user", content:text};
+  const scene = SCENES.find(s => s.id === state.scene);
+  const persona = [identity.owner && "You are talking to " + identity.owner, active().name, active().role, active().trait, scene?.open,
+    state.storyTurn && "Co-write a story one line at a time."].filter(Boolean).join(". ");
+  addMsg(text, "me");
+  inputEl.value = "";
+  const progress = document.createElement("div");
+  progress.className = "typing";
+  progress.textContent = active().name + " is replying…";
+  messagesEl.append(progress);
+  pending.set(key, {text, progress});
+  drawAgent();
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  try {
+    const reply = state.mode === "chat" && state.quizStep >= 0 ? funReply(text) :
+      await streamReply({mode:state.mode, persona, brief:state.mode === "work" ? $("briefText").value : "", messages:[...items.slice(-15), message]}, partial => {
+        const bottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 64;
+        progress.className = "msg them";
+        progress.textContent = partial;
+        if (bottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+      });
+    items.push(message, {role:"assistant", content:reply});
+    if (items.length > 160) items.splice(0, items.length - 160);
+    if (key === threadKey()) addMsg(reply, "them", !live && !document.hidden && $("view-chat").classList.contains("on") && !$("veil").classList.contains("on"));
+    localStorage.setItem("haru.threads", JSON.stringify(threads));
+  } catch (error) {
+    pending.delete(key);
+    if (key === threadKey()) { restoreChat(); if (!inputEl.value) inputEl.value = text; }
+    toast(error.message);
+  } finally { pending.delete(key); progress.remove(); drawAgent(); }
+}
+
+let live = null;
+const CALL_SECONDS = 120;
+let lastHangup = 0;
+const fmtLeft = s => Math.floor(Math.max(0, s) / 60) + ":" + String(Math.max(0, s) % 60).padStart(2, "0");
+
+/* Who the "Call now" button will reach, said before the microphone is touched. */
+function renderLiveWho() {
+  const c = active();
+  $("liveWho").textContent = "You'll talk to " + c.name + (c.role ? ", " + c.role.split("—")[0].trim().toLowerCase() : "") +
+    ". Up to two minutes. Your microphone turns on when you press Call.";
+  $("liveBtn").textContent = "Call " + c.name + " now";
+  $("liveAvatar").textContent = initials(c.name);
+  $("liveAvatar").style.background = c.color;
+}
+
+function hangup(reason) {
+  const session = live;
+  if (!session) return;
+  live = null;
+  cancelAnimationFrame(session.animation);
+  drawAgent();
+  lastHangup = Date.now();
+  clearTimeout(session.timeout);
+  clearInterval(session.clock);
+  clearTimeout(session.questionTimer);
+  session.questionRequest?.abort();
+  if (session.questionMode) window.speechSynthesis?.cancel();
+  session.stream?.getTracks().forEach(t => t.stop());
+  session.capture?.disconnect();
+  session.socket?.close();
+  session.ctx.close().catch(() => {});
+  $("liveBtn").disabled = false;
+  $("interviewBtn").disabled = false;
+  $("livePanel").hidden = true;
+  $("liveCard").classList.remove("is-live");
+  $("liveCaption").textContent = "";
+  $("micLevel").value = 0;
+  if (session.overlay) closeCaller();
+  $("liveMute").textContent = "Mute mic";
+  if (session.interview) showInterviewLog(session);
+  if (reason) toast(reason);
+}
+
+async function startLive(character = active(), incoming = false, opts = {}, retried = false) {
+  if (live) return;
+  if (!navigator.mediaDevices?.getUserMedia) {
+    if (opts.overlay) closeCaller();
+    return toast("Open the Tailscale HTTPS address to use your microphone.");
+  }
+  const ctx = new AudioContext();
+  const session = live = {ctx, ready:false, received:0, sent:0, overlay:!!opts.overlay, interview:!!opts.interview, transcript:!!opts.transcript, turns:[], name:character.name, characterId:character.id};
+  window.speechSynthesis?.cancel();
+  utterance = null;
+  drawAgent();
+  const playback = animateCall(session);
+  const gate = session.voiceGain = ctx.createGain();
+  gate.connect(playback);
+  $("clearTools").hidden = session.interview;
+  $("clearAsk").disabled = true;
+  resetQuestion(session);
+  $("liveBtn").disabled = true;
+  $("interviewBtn").disabled = true;
+  $("livePanel").hidden = false;
+  $("liveMute").textContent = "Mute mic";
+  $("liveStatus").textContent = "Connecting to " + character.name + "…";
+  if (session.interview) { lastInterview = null; session.brief = $("jobBrief").value.trim(); $("interviewLog").hidden = true; $("interviewTurns").replaceChildren(); }
+  try {
+    await ctx.resume();
+    const stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    if (session !== live) { stream.getTracks().forEach(t => t.stop()); return; }
+    session.stream = stream;
+    await ctx.audioWorklet.addModule("/capture.js");
+    if (session !== live) return;
+    const capture = session.capture = new AudioWorkletNode(ctx, "haru-capture");
+    ctx.createMediaStreamSource(stream).connect(capture);
+    capture.connect(ctx.destination);
+    const query = opts.transcript ? "?transcript=1" : "";
+    const socket = session.socket = new WebSocket((location.protocol === "https:" ? "wss://" : "ws://") + location.host + "/v1/dialogue" + query);
+    socket.binaryType = "arraybuffer";
+    session.timeout = setTimeout(() => { if (session === live) hangup("Haru did not answer in 30 seconds. Check it is running on the PC."); }, 30000);
+    socket.onopen = () => socket.send(JSON.stringify({type:"start", sample_rate:ctx.sampleRate,
+      name:character.name, persona:(character.trait + (opts.persona ? " " + opts.persona : "")).slice(0, 900),
+      language:"en", seed:42, backchannel:"low", max_seconds:CALL_SECONDS, speak_first:incoming || !!opts.interview, other_name:identity.owner || "friend",
+      relationship:"You and the caller know each other and are chatting on the phone.",
+      situation:"The caller is telling you about their day. You listen, then answer their question in clear English.",
+      ...(incoming ? {situation:"You just phoned the listener and they picked up. Greet them in English and ask how their day is going.", backchannel:"low", seed:42} : {}),
+      ...(opts.situation ? {situation:opts.situation} : {})}));
+    capture.port.onmessage = e => {
+      if (!session.ready || session !== live || socket.readyState !== WebSocket.OPEN) return;
+      const samples = new Int16Array(e.data);
+      let power = 0;
+      for (let i=0; i<samples.length; i+=8) power += (samples[i]/32768)**2;
+      $("micLevel").value = Math.min(1, 5*Math.sqrt(power/Math.ceil(samples.length/8)));
+      session.sent += e.data.byteLength / (2 * ctx.sampleRate);
+      if (session.sent - session.received > 1.2) return hangup("The connection fell behind, so the call was ended. Try calling again.");
+      if (session.questionMode === "record") session.questionChunks.push(e.data);
+      socket.send(session.questionMode ? new ArrayBuffer(e.data.byteLength) : e.data);
+    };
+    let next = 0, rate = 24000;
+    socket.onmessage = e => {
+      if (session !== live) return;
+      if (typeof e.data === "string") {
+        const msg = JSON.parse(e.data);
+        if (msg.type === "started") {
+          clearTimeout(session.timeout); rate = msg.sample_rate; session.ready = true; session.startedAt = Date.now();
+          $("liveCard").classList.add("is-live");
+          $("clearAsk").disabled = false;
+          const tick = () => {
+            const left = CALL_SECONDS - Math.floor((Date.now() - session.startedAt) / 1000);
+            $("liveStatus").textContent = "Haru connected · " + character.name + " · " + fmtLeft(left);
+          };
+          tick(); session.clock = setInterval(tick, 1000);
+        } else if (msg.type === "text") {
+          if (!session.questionMode) $("liveCaption").textContent = ($("liveCaption").textContent + msg.text).slice(-600);
+          if (session.interview) addTurn(session, "max", msg.text, true);
+        } else if (msg.type === "you_said") {
+          if (session.interview) addTurn(session, "you", msg.text, false);
+        } else if (msg.type === "you_said_error") {
+          session.transcriptWarning = "Part of this call could not be transcribed.";
+        } else if (msg.type === "transcript_done" && session.endingInterview) {
+          hangup("Interview ended.");
+        } else if (msg.type === "error") {
+          const text = msg.error?.message || "Haru reported a problem.";
+          // Redialling straight after a call can reach Haru while it is still letting go of it.
+          if (/already on another call/i.test(text) && !retried && Date.now() - lastHangup < 5000) {
+            session.finishing = true;
+            clearTimeout(session.timeout);
+            $("liveStatus").textContent = "Reconnecting to Haru…";
+            session.timeout = setTimeout(() => {
+              if (live !== session) return;
+              hangup();
+              if (opts.overlay) { showCaller(character, false); $("overlayLive").append($("livePanel")); }
+              startLive(character, incoming, opts, true);
+            }, 1200);
+            return;
+          }
+          hangup(/max_seconds|frames of its max_seconds/i.test(text) ? "Two-minute limit reached. Call again to keep talking." : text);
+        } else if (msg.type === "end") {
+          const used = session.startedAt ? (Date.now() - session.startedAt) / 1000 : 0;
+          session.ready = false;
+          session.finishing = true;
+          session.timeout = setTimeout(() => { if (session === live) hangup(used >= CALL_SECONDS - 3 ?
+            "Two-minute limit reached. Call again to keep talking." : "Call ended."); }, Math.max(0, next - ctx.currentTime) * 1000);
+        }
+        return;
+      }
+      const raw = new Int16Array(e.data);
+      const buffer = ctx.createBuffer(1, raw.length, rate);
+      const out = buffer.getChannelData(0);
+      for (let i = 0; i < out.length; i++) out[i] = raw[i] / 32768;
+      const player = ctx.createBufferSource();
+      player.buffer = buffer; player.connect(gate);
+      // Refill a small jitter buffer only on startup or underrun.
+      if (next < ctx.currentTime + .005) next = ctx.currentTime + .080;
+      player.start(next); next += buffer.duration;
+      session.received += buffer.duration;
+    };
+    socket.onclose = socket.onerror = () => { if (session === live && !session.finishing) hangup("The call dropped. Check the PC is awake and Haru is running."); };
+  } catch (error) {
+    if (session === live) hangup(error.name === "NotFoundError" ? "No microphone found. Check the input device and call again." :
+      /denied|permission/i.test(error.message) ? "Microphone permission was refused." : error.message);
+  }
+}
+$("liveBtn").onclick = () => startLive();
+function resetQuestion(s) {
+  clearTimeout(s.questionTimer);
+  s.questionRequest?.abort();
+  s.questionRequest = null;
+  if (s.questionMode) window.speechSynthesis?.cancel();
+  s.questionMode = "";
+  s.questionChunks = [];
+  s.clearAnswer = "";
+  s.voiceGain.gain.value = 1;
+  $("clearAsk").textContent = "Record a clear question";
+  $("clearAsk").disabled = !s.ready;
+  $("clearRead").hidden = $("clearResume").hidden = true;
+  $("clearResult").textContent = "";
+}
+$("clearResume").onclick = () => { if (live) resetQuestion(live); };
+$("clearRead").onclick = () => {
+  if (!live?.clearAnswer || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const line = new SpeechSynthesisUtterance(live.clearAnswer);
+  line.lang = "en-GB"; window.speechSynthesis.speak(line);
+};
+$("clearAsk").onclick = async () => {
+  const s = live;
+  if (!s?.ready || s.interview) return;
+  if (s.questionMode !== "record") {
+    if (!s.stream.getAudioTracks()[0].enabled) return toast("Unmute to record your question.");
+    resetQuestion(s);
+    s.questionMode = "record";
+    s.voiceGain.gain.value = 0;
+    $("clearResume").hidden = false;
+    $("clearAsk").textContent = "Send question";
+    $("clearResult").textContent = "Recording your question…";
+    s.questionTimer = setTimeout(() => { if (live === s && s.questionMode === "record") $("clearAsk").click(); }, 20000);
+    return;
+  }
+  clearTimeout(s.questionTimer);
+  s.questionMode = "answer";
+  const controller = s.questionRequest = new AbortController();
+  const current = () => live === s && s.questionRequest === controller;
+  $("clearAsk").disabled = true;
+  $("clearResult").textContent = "Transcribing on your PC…";
+  try {
+    const response = await fetch("/api/question-audio?rate=" + s.ctx.sampleRate, {
+      method:"POST", body:new Blob(s.questionChunks,{type:"application/octet-stream"}), signal:controller.signal
+    });
+    s.questionChunks = [];
+    if (!response.ok) throw Error((await response.text()).slice(0,180));
+    const {text} = await response.json();
+    if (!current()) return;
+    $("clearResult").textContent = "You: " + text + "\n\nGetting an answer…";
+    const {reply} = await post("chat", {mode:"chat", persona:"Your name is " + s.name +
+      ". Answer the question directly in two short sentences.", messages:[{role:"user",content:text}]});
+    if (!current()) return;
+    s.clearAnswer = reply;
+    $("clearResult").textContent = "You: " + text + "\n\n" + s.name + ": " + reply;
+    $("clearRead").hidden = !window.speechSynthesis;
+    if (state.sound && window.speechSynthesis) $("clearRead").click();
+  } catch (error) { if (current()) $("clearResult").textContent = error.message; }
+  finally {
+    if (current()) { $("clearAsk").disabled = false; $("clearAsk").textContent = "Record another question"; }
+  }
+};
+$("liveEnd").onclick = () => {
+  const s = live;
+  if (!s?.ready || !s.transcript || s.socket.readyState !== WebSocket.OPEN) return hangup("Call ended.");
+  s.endingInterview = true;
+  s.ready = false;
+  clearInterval(s.clock);
+  s.stream.getTracks().forEach(t => t.stop());
+  s.voiceGain.gain.value = 0;
+  $("liveStatus").textContent = "Microphone off · finishing your transcript…";
+  s.socket.send(JSON.stringify({type:"finish_transcript"}));
+  s.timeout = setTimeout(() => {
+    if (live === s) { s.transcriptWarning = "The last answer may be incomplete."; hangup("Interview ended."); }
+  }, 15000);
+};
+$("liveMute").onclick = () => {
+  const track = live?.stream?.getAudioTracks()[0];
+  if (track) { track.enabled = !track.enabled; $("liveMute").textContent = track.enabled ? "Mute mic" : "Unmute mic"; }
+};
+
+/* ---------- Interview rehearsal with Max (stages 3 and 4) ---------- */
+$("jobBrief").value = readSaved("haru.jobBrief", "");
+$("jobBrief").oninput = () => localStorage.setItem("haru.jobBrief", JSON.stringify($("jobBrief").value));
+$("transcribeOpt").checked = readSaved("haru.transcribeOpt", false) === true;
+$("transcribeOpt").onchange = () => localStorage.setItem("haru.transcribeOpt", JSON.stringify($("transcribeOpt").checked));
+
+function addTurn(session, who, text, streaming) {
+  const last = session.turns[session.turns.length - 1];
+  if (streaming && last && last.who === who) last.text += text;
+  else session.turns.push({who, text: String(text)});
+  renderTurns(session.turns, session.name);
+}
+function renderTurns(turns, speaker) {
+  const box = $("interviewTurns");
+  box.replaceChildren();
+  for (const t of turns) {
+    const p = document.createElement("p");
+    p.className = t.who === "max" ? "max" : "you";
+    const b = document.createElement("b"); b.textContent = (t.who === "max" ? speaker : identity.owner || "You") + ": ";
+    p.append(b, t.text.trim());
+    box.append(p);
+  }
+  box.scrollTop = box.scrollHeight;
+}
+let lastInterview = null;
+function showInterviewLog(session) {
+  lastInterview = {characterId:session.characterId, name:session.name, brief:session.brief, turns: session.turns.map(t => ({...t, text: t.text.trim()})).filter(t => t.text), transcript: session.transcript};
+  const answers = lastInterview.turns.filter(t => t.who === "you").length;
+  $("interviewLog").hidden = false;
+  $("debriefOut").hidden = true;
+  renderTurns(lastInterview.turns, lastInterview.name);
+  $("debriefBtn").disabled = !answers;
+  $("debriefBtn").textContent = "Get written feedback";
+  $("saveDebrief").disabled = false;
+  $("interviewNote").textContent = !session.transcript
+    ? "Your answers were not written down, so there is nothing to give feedback on. Tick 'Write down my answers' next time."
+    : answers ? answers + " answer" + (answers > 1 ? "s" : "") + " written down. Nothing is saved unless you press Save."
+    : "No answers were picked up. Speak a little louder or longer, then try again.";
+  if (session.transcriptWarning) $("interviewNote").textContent += " " + session.transcriptWarning;
+}
+$("interviewBtn").onclick = () => {
+  const host = interviewer();
+  const brief = $("jobBrief").value.trim().slice(0, 1500);
+  const transcript = $("transcribeOpt").checked;
+  showView("call");
+  startLive(host, false, {
+    interview: true, transcript,
+    persona: brief ? "The role you are interviewing for: " + brief.slice(0, 500) : "",
+    situation: "You are interviewing the caller for a job" + (brief ? ": " + brief.slice(0, 300) : "") +
+      ". Greet them, then ask one interview question at a time and wait for their full answer before the next.",
+  });
+};
+$("debriefBtn").onclick = async () => {
+  if (!lastInterview) return;
+  const interview = lastInterview;
+  const button = $("debriefBtn");
+  button.disabled = true; button.textContent = lastInterview.name + " is writing feedback…";
+  try {
+    const {debrief} = await post("debrief", {brief: interview.brief, turns: interview.turns});
+    if (lastInterview !== interview) return;
+    $("debriefText").textContent = debrief;
+    $("debriefOut").hidden = false;
+  } catch (error) { toast(error.message); }
+  finally { if (lastInterview === interview) { button.disabled = false; button.textContent = "Get written feedback"; } }
+};
+$("saveDebrief").onclick = () => {
+  const text = $("debriefText").textContent.trim();
+  if (!text || !lastInterview || $("saveDebrief").disabled) return;
+  const key = ["work", lastInterview.characterId, ""].join("/");
+  const items = threads[key] ||= [];
+  items.push({role:"assistant", content:"Interview feedback" + (lastInterview.brief ? " (" + lastInterview.brief.slice(0, 80) + ")" : "") + ":\n" + text});
+  localStorage.setItem("haru.threads", JSON.stringify(threads));
+  $("saveDebrief").disabled = true;
+  toast("Feedback saved to Work under " + lastInterview.name + ".");
+};
+$("discardInterview").onclick = () => {
+  lastInterview = null;
+  $("interviewTurns").replaceChildren();
+  $("debriefText").textContent = "";
+  $("interviewLog").hidden = true;
+  toast("Interview discarded. Nothing was kept.");
+};
+
+function leave() { hangup(); }
+window.addEventListener("pagehide", leave);
+document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
+document.querySelectorAll(".tabbar button,#veilBtn,#veilBtn2").forEach(b => b.addEventListener("click", () => hangup()));
+// Keep the "Call now" line in step with the chosen character.
+const _showView = showView;
+showView = function (name) { _showView(name); document.body.dataset.view = name; if (name === "call") renderLiveWho(); drawAgent(); };
+document.addEventListener("visibilitychange", drawAgent);
+new MutationObserver(drawAgent).observe($("veil"),{attributes:true,attributeFilter:["class"]});
+renderBar(); renderChars(); syncCallerSel(); setStyle("ios"); refreshChips(); renderDial(); restoreChat(); refreshIdentity();
+post("warm", {}).catch(() => {});

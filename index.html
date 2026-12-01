@@ -1,0 +1,1158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta name="theme-color" content="#000000" />
+<link rel="icon" href="data:," />
+<title>Haku Chat</title>
+<style>
+  :root{
+    color-scheme:dark;--bg:#000;--surface:#090b0c;--surface-2:#141719;--ink:#f1f5f4;--ink-soft:#a3afae;--line:#293130;
+    --accent:#8cf3db;--accent-soft:#102923;--accent-ink:#031410;--teal:#196c60;--night:#08110f;--night-2:#17352e;
+    --call-green:#168254;--call-red:#b93450;--bubble-me:#163730;--bubble-them:#121516;--shadow:0 20px 60px #0009;
+    --radius:18px;--round:Inter,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
+  }
+  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; }
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    display:flex; justify-content:center;
+  }
+  button,[role="button"],select,input,textarea{ font:inherit; }
+  button{ min-height:40px; cursor:pointer; }
+  button:disabled{ opacity:.55; cursor:default; }
+  :focus-visible{ outline:3px solid var(--accent); outline-offset:2px; }
+
+  /* ---------- App frame: a phone column, full-bleed on phones ---------- */
+  .phone{
+    width:100%; max-width:430px; height:100dvh; margin:0 auto;
+    display:flex; flex-direction:column; background:var(--bg);
+    position:relative; overflow:hidden;
+  }
+  @media (min-width:560px){
+    body{ align-items:center; padding:18px 0; }
+    .phone{ height:min(880px, calc(100dvh - 36px)); border:1px solid var(--line); border-radius:32px; box-shadow:var(--shadow); }
+  }
+
+  /* ---------- Top bar ---------- */
+  .appbar{
+    display:flex; align-items:center; gap:11px; padding:10px 14px 8px;
+    background:var(--surface);
+    padding-top:calc(10px + env(safe-area-inset-top));
+  }
+  .avatar{
+    width:44px; height:44px; border-radius:50%; flex:0 0 auto;
+    display:flex; align-items:center; justify-content:center;
+    color:#fff; font-family:var(--round); font-weight:700; font-size:17px;
+  }
+  .appbar .who{ flex:1 1 auto; min-width:0; }
+  .appbar .who b{ display:block; font-family:var(--round); font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .appbar .who span{ display:block; font-size:12.5px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .icon-btn{
+    width:42px; height:42px; border-radius:50%; border:0;
+    background:var(--surface-2); color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .icon-btn svg{ width:20px; height:20px; }
+  .icon-btn[aria-pressed="true"]{ background:var(--accent-soft); color:var(--accent); }
+
+  /* ---------- Mode switch ---------- */
+  .modebar{ display:flex; gap:6px; padding:4px 14px 10px; background:var(--surface); border-bottom:1px solid var(--line); }
+  .seg{ display:flex; flex:1; background:var(--surface-2); border-radius:999px; padding:3px; }
+  .seg button{
+    flex:1; border:0; border-radius:999px; background:transparent; color:var(--ink-soft);
+    font-size:13.5px; font-weight:600; min-height:36px; padding:0 8px;
+  }
+  .seg button.on{ background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(28,33,64,.2); }
+  .seg button.on.work{ background:var(--teal); color:#fff; box-shadow:none; }
+
+  /* ---------- Views ---------- */
+  main{ flex:1 1 auto; overflow:hidden; display:flex; flex-direction:column; }
+  .view{ display:none; flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; }
+  .view.on{ display:flex; flex-direction:column; }
+  .pad{ padding:16px 16px 28px; }
+
+  /* ---------- Chat ---------- */
+  #messages{ flex:1 1 auto; overflow-y:auto; padding:16px 14px; display:flex; flex-direction:column; gap:8px; }
+  .msg{ max-width:82%; padding:10px 14px; border-radius:20px; font-size:15.5px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
+  .msg.them{ background:var(--bubble-them); align-self:flex-start; border-bottom-left-radius:6px; box-shadow:0 1px 0 var(--line); }
+  .msg.me{ background:var(--bubble-me); color:#fff; align-self:flex-end; border-bottom-right-radius:6px; }
+  .msg .speak{ display:inline-block; margin-top:4px; font-size:12.5px; color:var(--accent); background:none; border:0; padding:4px 0; min-height:32px; font-weight:600; }
+  .msg.me .speak{ color:#ffe1ec; }
+  .typing{ align-self:flex-start; color:var(--ink-soft); font-size:13px; padding:2px 6px; }
+  .chips{ display:flex; gap:8px; overflow-x:auto; padding:0 14px 10px; scrollbar-width:none; }
+  .chips::-webkit-scrollbar{ display:none; }
+  .chip{
+    flex:0 0 auto; border:1px solid var(--line); background:var(--surface); color:var(--ink);
+    border-radius:999px; padding:0 15px; font-size:13.5px; min-height:38px;
+  }
+  .composer{
+    display:flex; gap:8px; align-items:flex-end; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
+    background:var(--surface); border-top:1px solid var(--line);
+  }
+  .composer textarea{
+    flex:1; resize:none; max-height:110px; border:1px solid var(--line); border-radius:22px;
+    padding:11px 15px; background:var(--bg); color:var(--ink); font-size:16px; line-height:1.3;
+  }
+  .send-btn{
+    width:44px; height:44px; border-radius:50%; border:0; background:var(--accent); color:#fff;
+    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .send-btn svg{ width:20px; height:20px; }
+  .mic-btn{
+    width:44px; height:44px; border-radius:50%; border:0; background:var(--surface-2);
+    color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 auto;
+  }
+  .mic-btn svg{ width:20px; height:20px; }
+  .mic-btn.listening{ background:var(--call-red); color:#fff; }
+
+  /* ---------- Bottom tabs ---------- */
+  .tabbar{
+    display:flex; background:var(--surface); border-top:1px solid var(--line);
+    padding-bottom:env(safe-area-inset-bottom);
+  }
+  .tabbar button{
+    flex:1; border:0; background:none; color:var(--ink-soft); min-height:58px;
+    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; font-weight:600;
+    position:relative;
+  }
+  .tabbar button svg{ width:22px; height:22px; }
+  .tabbar button.on{ color:var(--accent); }
+  .tabbar button.on::before{ content:""; position:absolute; top:0; left:30%; right:30%; height:3px; border-radius:0 0 3px 3px; background:var(--accent); }
+
+  /* ---------- Section headings ---------- */
+  h2.sec{
+    font-family:var(--round); font-size:19px; font-weight:700; letter-spacing:-.01em; color:var(--ink);
+    margin:30px 0 6px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px;
+  }
+  h2.sec:first-child{ margin-top:4px; }
+  /* What a section uses: a real voice (sakura) or scripted lines (grey). */
+  .sec .kind{
+    font-family:system-ui,sans-serif; font-size:12px; font-weight:600; letter-spacing:0;
+    color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:3px 9px 3px 8px;
+    display:inline-flex; align-items:center; gap:5px;
+  }
+  .sec .kind::before{ content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .sec .kind.plain{ color:var(--ink-soft); background:var(--surface-2); }
+  .sec .kind.plain::before{ display:none; }
+
+  /* ---------- Characters ---------- */
+  .card{
+    background:var(--surface); border-radius:var(--radius);
+    padding:13px 14px; margin-bottom:10px; display:flex; gap:12px; align-items:center;
+    box-shadow:0 1px 0 var(--line);
+  }
+  .card .meta{ flex:1; min-width:0; }
+  .card .meta b{ display:block; font-family:var(--round); font-size:16px; font-weight:700; }
+  .card .meta span{ display:block; font-size:12.5px; color:var(--ink-soft); margin-top:1px; }
+  .card .meta p{ margin:5px 0 0; font-size:13px; color:var(--ink-soft); line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .card .actions{ display:flex; flex-direction:column; gap:6px; }
+  .small-btn{
+    border:0; background:var(--surface-2); color:var(--ink); border-radius:999px;
+    padding:0 14px; font-size:13px; font-weight:600; min-height:36px;
+  }
+  .small-btn.primary{ background:var(--accent); color:#fff; }
+  .small-btn.danger{ color:var(--call-red); }
+  .big-btn{
+    width:100%; border:0; border-radius:999px; background:var(--accent); color:#fff;
+    font-size:15.5px; font-weight:700; min-height:50px; padding:0 18px;
+  }
+  .big-btn.teal{ background:var(--teal); }
+  .big-btn.ghost{ background:var(--surface); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line); }
+  .note{ font-size:13px; color:var(--ink-soft); line-height:1.5; margin:0 0 12px; max-width:60ch; }
+
+  /* Editor form */
+  .field{ margin-bottom:12px; }
+  .field label{ display:block; font-size:13px; font-weight:600; margin-bottom:5px; }
+  .field input[type="text"], .field textarea, .field select{
+    width:100%; border:1px solid var(--line); border-radius:14px; padding:11px 12px;
+    background:var(--surface); color:var(--ink); font-size:16px; min-height:46px;
+  }
+  .field textarea{ min-height:74px; resize:vertical; line-height:1.4; }
+  .field input[type="range"]{ width:100%; min-height:36px; accent-color:var(--accent); }
+  .swatches{ display:flex; gap:8px; flex-wrap:wrap; }
+  .swatch{ width:40px; height:40px; border-radius:50%; border:3px solid transparent; padding:0; min-height:40px; }
+  .swatch.on{ border-color:var(--ink); }
+  .row2{ display:flex; gap:10px; } .row2 > *{ flex:1; }
+
+  /* ---------- Live call card: the one loud thing in the app ---------- */
+  .live-card{
+    background:radial-gradient(120% 90% at 100% 0%, var(--night-2) 0%, var(--night) 60%);
+    color:#eef0ff; border-radius:26px; padding:18px 18px 16px; margin:6px 0 4px;
+  }
+  .live-head{ display:flex; align-items:center; gap:14px; }
+  .live-card .avatar{ width:58px; height:58px; font-size:22px; position:relative; box-shadow:0 0 0 3px rgba(255,255,255,.14); }
+  .live-card .note{ color:rgba(238,240,255,.78); margin:0; }
+  .live-card h2.sec{ color:#fff; margin:0 0 2px; }
+  .live-card .sec .kind{ background:rgba(255,255,255,.12); color:#ffb3cb; }
+  .live-card #liveBtn{ margin-top:16px; background:var(--accent); }
+  .live-card .big-btn.ghost{ background:rgba(255,255,255,.1); color:#fff; box-shadow:none; }
+  .live-card .big-btn:not(.ghost)#liveEnd{ background:var(--call-red); }
+  #livePanel{ margin-top:14px; }
+  #liveStatus{ font-family:var(--round); font-weight:700; font-size:16px; margin:0 0 6px; font-variant-numeric:tabular-nums; }
+  #liveCaption{ max-height:8em; overflow:auto; margin:0 0 14px; font-size:15px; line-height:1.5; color:rgba(238,240,255,.9); }
+  #liveCaption:empty{ display:none; }
+  /* Ripple only while a live call is connected. */
+  .live-card.is-live .avatar::after{
+    content:""; position:absolute; inset:-3px; border-radius:50%; border:2px solid #ff8fb3;
+    animation:ripple 1.6s ease-out infinite;
+  }
+  @keyframes ripple{ from{ transform:scale(1); opacity:.9; } to{ transform:scale(1.45); opacity:0; } }
+
+  /* ---------- Dial / fake call ---------- */
+  .num-display{
+    text-align:center; font-family:var(--round); font-size:32px; letter-spacing:.04em; min-height:44px; font-weight:600;
+    padding:6px 10px; word-break:break-all; font-variant-numeric:tabular-nums;
+  }
+  .num-sub{ text-align:center; color:var(--ink-soft); font-size:13px; min-height:18px; }
+  .keypad{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px 14px; max-width:288px; margin:14px auto 4px; }
+  .key{
+    border:0; background:var(--surface); color:var(--ink); border-radius:50%; min-height:68px; aspect-ratio:1; width:68px; margin:0 auto;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+  }
+  .key:active{ background:var(--surface-2); }
+  .key b{ font-family:var(--round); font-size:27px; font-weight:500; line-height:1; }
+  .key span{ font-size:9.5px; letter-spacing:.16em; color:var(--ink-soft); margin-top:2px; }
+  .dial-actions{ display:flex; justify-content:center; align-items:center; gap:26px; margin-top:10px; }
+  .call-btn{
+    width:68px; height:68px; border-radius:50%; border:0; background:var(--call-green); color:#fff;
+    display:flex; align-items:center; justify-content:center;
+  }
+  .call-btn svg{ width:28px; height:28px; }
+  .backspace{ width:52px; height:52px; border:0; background:none; color:var(--ink-soft); font-size:22px; }
+  .rescue-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .rescue-grid button{
+    border:0; background:var(--surface); border-radius:14px; color:var(--ink); box-shadow:0 1px 0 var(--line);
+    font-weight:700; font-size:14px; min-height:48px; font-variant-numeric:tabular-nums;
+  }
+  .rescue-grid button:first-child{ background:var(--accent-soft); color:var(--accent); }
+  .pill-status{ text-align:center; font-size:13.5px; color:var(--accent); font-weight:700; min-height:20px; margin-top:10px; }
+
+  /* ---------- Fun / scenes ---------- */
+  .scene-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .scene{
+    border:0; background:var(--surface); border-radius:var(--radius); box-shadow:0 1px 0 var(--line);
+    padding:14px; text-align:left; color:var(--ink); min-height:104px;
+    display:flex; flex-direction:column; gap:5px; justify-content:flex-start;
+  }
+  .scene b{ font-family:var(--round); font-size:16px; font-weight:700; }
+  .scene span{ font-size:12.5px; color:var(--ink-soft); line-height:1.4; }
+  .scene .tag{ align-self:flex-start; font-size:11.5px; font-weight:600; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:2px 8px; line-height:1.4; }
+
+  /* ---------- Call overlay ---------- */
+  .overlay{
+    position:absolute; inset:0; z-index:40; display:none; flex-direction:column;
+  }
+  .overlay.on{ display:flex; }
+  /* iOS look */
+  .overlay.ios{ background:linear-gradient(180deg,#3a3f4a 0%,#17181d 78%); color:#fff; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif; }
+  .overlay.ios .call-who{ text-align:center; margin-top:14dvh; }
+  .overlay.ios .call-who h1{ font-size:32px; font-weight:600; margin:0 0 4px; }
+  .overlay.ios .call-who p{ margin:0; font-size:16px; color:rgba(255,255,255,.75); }
+  /* Android look */
+  .overlay.android{ background:#101216; color:#e8eaed; font-family:Roboto,"Segoe UI",Arial,sans-serif; }
+  .overlay.android .call-who{ text-align:center; margin-top:9dvh; }
+  .overlay.android .call-who .avatar{ margin:0 auto 14px; width:96px; height:96px; font-size:34px; }
+  .overlay.android .call-who h1{ font-size:26px; font-weight:500; margin:0 0 4px; }
+  .overlay.android .call-who p{ margin:0; font-size:14px; color:#9aa0a6; }
+  .overlay.ios .call-who .avatar{ margin:0 auto 14px; width:88px; height:88px; font-size:32px; }
+  .overlay .avatar{ font-family:inherit; }
+  .caption{
+    margin:auto 22px 0; text-align:center; font-size:16.5px; line-height:1.5; min-height:52px;
+    color:rgba(255,255,255,.92);
+  }
+  .overlay.android .caption{ color:#cfd3d8; }
+  .caption:empty::before{ content:"…"; opacity:.4; }
+  .call-grid{ display:grid; grid-template-columns:repeat(3,76px); gap:16px 22px; justify-content:center; padding:22px 0 6px; }
+  .call-grid button, .call-answer button, .call-end-row button{
+    border:0; border-radius:50%; width:64px; height:64px; margin:0 auto;
+    display:flex; align-items:center; justify-content:center; color:#fff; background:rgba(255,255,255,.16);
+  }
+  .call-grid button svg, .call-answer button svg, .call-end-row button svg{ width:26px; height:26px; }
+  .call-end-row .lbl{ display:block; text-align:center; font-size:11.5px; margin-top:6px; color:rgba(255,255,255,.85); }
+  .call-grid button[aria-pressed="true"]{ background:#fff; color:#111; }
+  .call-grid .lbl, .call-answer .lbl{ display:block; text-align:center; font-size:11.5px; margin-top:6px; color:rgba(255,255,255,.85); }
+  .call-cell{ display:flex; flex-direction:column; align-items:center; }
+  .end-btn{ background:var(--call-red) !important; transform:rotate(135deg); }
+  .accept-btn{ background:var(--call-green) !important; animation:bob 1.1s ease-in-out infinite; }
+  @keyframes bob{ 0%,100%{ box-shadow:0 0 0 0 transparent;} 50%{ box-shadow:0 0 0 5px #1faa553a;} }
+  .call-answer{ display:flex; justify-content:space-around; padding:26px 34px calc(30px + env(safe-area-inset-bottom)); }
+  .call-end-row{ display:flex; justify-content:center; padding:10px 0 calc(30px + env(safe-area-inset-bottom)); }
+  .ios-extras{ display:flex; justify-content:space-around; padding:0 44px; margin-top:12dvh; }
+  .ios-extras button{ background:none; border:0; color:#fff; font-size:12.5px; display:flex; flex-direction:column; align-items:center; gap:5px; min-height:52px; }
+  .ios-extras .mini{ width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.16); display:flex; align-items:center; justify-content:center; }
+  .ios-extras svg{ width:20px; height:20px; }
+  .mini-keypad{ display:none; grid-template-columns:repeat(3,58px); gap:8px; justify-content:center; padding:8px 0 0; }
+  .mini-keypad.on{ display:grid; }
+  .mini-keypad button{ width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; border:0; font-size:19px; margin:0 auto; }
+  .call-top{ padding:calc(12px + env(safe-area-inset-top)) 16px 0; display:flex; justify-content:space-between; font-size:13.5px; opacity:.85; }
+  .call-hint{ font-size:13px; opacity:.85; margin:8px 24px 0; text-align:center; }
+
+  /* ---------- Veil (privacy cover): stays deliberately dull ---------- */
+  .veil{ background:var(--surface); color:var(--ink); z-index:60; padding:calc(16px + env(safe-area-inset-top)) 18px 18px; font-family:system-ui,sans-serif; }
+  .veil h1{ font-size:21px; margin:4px 0 14px; font-weight:700; }
+  .veil .note-line{ border-bottom:1px solid var(--line); padding:13px 2px; font-size:15px; color:var(--ink-soft); }
+  .veil .exit{ margin-top:auto; }
+
+  .toast{
+    position:absolute; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px);
+    background:var(--ink); color:var(--bg); padding:11px 18px; border-radius:999px; font-size:13.5px; font-weight:600;
+    opacity:0; pointer-events:none; transition:.25s; z-index:80; max-width:88%; text-align:center;
+  }
+  .toast.on{ opacity:1; transform:translateX(-50%) translateY(0); }
+  .hidden{ display:none !important; }
+  dialog{ color:var(--ink); background:var(--surface); border:0; border-radius:24px; width:min(92vw,420px); max-height:85dvh; padding:22px; box-shadow:var(--shadow); }
+  dialog::backdrop{ background:rgba(16,19,42,.72); }
+  dialog h2{ font-family:var(--round); font-size:20px; margin:0 0 12px; }
+  dialog input, dialog textarea{ width:100%; padding:12px; margin:8px 0; font:inherit; font-size:16px; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:var(--ink); }
+  dialog .big-btn{ margin-top:8px; }
+  #brief{ padding:8px 16px; } #brief summary{ font-weight:600; font-size:14px; min-height:32px; cursor:pointer; }
+
+  /* ---------- Call tab extras ---------- */
+  .ring-style{ display:flex; align-items:center; gap:12px; margin-top:16px; }
+  .ring-style .note{ margin:0; flex:0 0 auto; }
+  .opt{ display:flex; gap:10px; align-items:flex-start; margin:4px 0 14px; font-size:14px; line-height:1.4; }
+  .opt input{ margin-top:2px; width:20px; height:20px; accent-color:var(--teal); flex:0 0 auto; }
+  .opt .note{ display:block; margin:2px 0 0; font-size:12.5px; }
+  #interviewLog{ margin-top:14px; background:var(--surface); border-radius:var(--radius); padding:14px; box-shadow:0 1px 0 var(--line); }
+  #interviewTurns{ max-height:40dvh; overflow:auto; margin:4px 0 12px; font-size:14.5px; line-height:1.45; display:flex; flex-direction:column; gap:6px; }
+  #interviewTurns p{ margin:0; padding:8px 12px; border-radius:16px; background:var(--surface-2); max-width:90%; }
+  #interviewTurns p.you{ align-self:flex-end; background:var(--accent-soft); }
+  #interviewTurns b{ font-weight:700; }
+  #debriefOut{ margin-top:12px; border-top:1px solid var(--line); padding-top:12px; }
+  #debriefText{ white-space:pre-wrap; font-size:14.5px; line-height:1.5; margin:0 0 12px; }
+  #liveTimer{ font-variant-numeric:tabular-nums; }
+
+  @media (prefers-reduced-motion: reduce){
+    .accept-btn, .live-card.is-live .avatar::after{ animation:none; }
+    .toast{ transition:none; }
+  }
+  #companion{flex:none;display:flex;align-items:center;gap:14px;margin:8px 14px;padding:8px 14px 8px 8px;border-radius:20px;background:var(--surface-2);border:1px solid var(--line)}
+  #agentFace{width:clamp(60px,11dvh,98px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:18px;background:#0b1716 url('/media/agent-face.svg') center/cover}
+  #agentFace video,#mouthPose{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #mouthPose{background:url('/media/agent-mouth.svg') left center/400% 100%;pointer-events:none}
+  #mouthPose.reading{animation:talk .42s steps(1) infinite}
+  @keyframes talk{0%{background-position-x:0%}25%{background-position-x:66.67%}50%{background-position-x:33.33%}75%{background-position-x:100%}}
+  @media (prefers-reduced-motion: reduce){#mouthPose.reading{animation:none}}
+  #companion strong{display:block;font-size:1rem}#agentState{color:var(--ink-soft);font-size:.86rem}
+  #livePanel #agentFace{width:clamp(80px,18dvh,160px)}#livePanel #companion{margin:0 0 10px}
+  #agentSize{margin-left:auto;border:1px solid var(--line);border-radius:100%;width:40px;height:40px;background:var(--surface);color:var(--ink);font-size:18px}
+  #companion.expanded{display:grid;grid-template-columns:1fr auto;gap:6px;background:var(--surface-2)}
+  #companion.expanded #agentFace{grid-column:1/-1;justify-self:center;width:min(100%,28dvh,280px);border-radius:24px}
+  @media(max-height:520px){#agentFace{width:38px}#companion{margin-block:2px;padding-block:2px}#companion.expanded #agentFace{width:min(19dvh,130px)}}
+  .appbar,.modebar,.tabbar,.composer{background:#000}
+  .appbar{padding-inline:20px}.appbar .who b{font-size:20px;letter-spacing:-.04em}
+  #brandName{color:var(--accent);text-transform:uppercase;letter-spacing:.16em;font:600 10px/1.6 ui-monospace,monospace;display:block}
+  .modebar{border:0;padding:8px 18px}.modebar .seg{background:#0c1010;border:1px solid var(--line);max-width:290px}
+  .modebar .seg .on{background:#24332f;color:#d7fff4}
+  body[data-view]:not([data-view="chat"]) .modebar{display:none}
+  #companion,#companion.expanded{isolation:isolate;overflow:hidden;position:relative;background:radial-gradient(ellipse at 2% 100%,#17302a 0%,#0a1512 35%,#030605 74%);border:1px solid #254139;padding:16px;margin:10px 16px;border-radius:24px}
+  #agentFace,#companion.expanded #agentFace{border-radius:50%;box-shadow:0 0 0 4px #101918,0 0 0 5px #52756b}
+  #agentFace{width:clamp(62px,10dvh,88px)}
+  #companion strong{font-size:clamp(21px,4vw,32px);letter-spacing:-.05em;line-height:1.15;overflow-wrap:anywhere}
+  #agentState{font:500 12px/1.8 ui-monospace,monospace;color:#a2cec0}
+  #agentSize{background:#13201c;color:#cbefdf;border-color:#30483e;flex-shrink:0}
+  #companion.expanded #agentFace{width:min(23dvh,210px)}
+  .screen-title{font-size:34px;line-height:1.1;letter-spacing:-.055em;margin:8px 0 20px}
+  .identity-panel,#editor,.scene,.card,.live-card{border:1px solid var(--line);box-shadow:none}
+  .identity-panel,#editor{padding:18px;border-radius:20px;background:var(--surface)}
+  .identity-panel .field{margin:14px 0}.identity-panel input{width:100%;border-radius:12px;background:#000;color:var(--ink);border:1px solid var(--line);padding:12px;font-size:16px}
+  .tabbar{padding:5px 8px max(5px,env(safe-area-inset-bottom));gap:5px}
+  .tabbar button{border-radius:14px;min-height:52px}.tabbar button.on{background:#10201b}.tabbar button.on::before{display:none}
+  .composer{border:1px solid var(--line);border-radius:24px;margin:5px 12px 10px;padding:5px;background:#101413}
+  .composer textarea{border:0;background:transparent;border-radius:16px}
+  .send-btn,.small-btn.primary,.big-btn:not(.ghost):not(.teal){color:var(--accent-ink)}
+  .live-card .sec .kind{color:var(--accent)}.live-card.is-live .avatar::after{border-color:var(--accent)}
+  .msg{flex-shrink:0}.msg.me{border:1px solid #214c40}.msg.them{border:1px solid #1e2523}
+  .card,.scene,.icon-btn{background:#101312}.card .meta b{overflow-wrap:anywhere}
+  .overlay.ios,.overlay.android{background:radial-gradient(ellipse at top,#172923,#020403 65%)}
+  .scene .tag{color:var(--accent)}.key small{color:var(--ink-soft)}
+  .pad{padding:18px 18px 32px}
+  @media(min-width:800px){
+    body{padding:20px}.phone{max-width:1120px;height:min(940px,calc(100dvh - 40px));display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);border-radius:26px}
+    .appbar,.modebar,main{grid-column:2}.appbar{grid-row:1;border-bottom:1px solid var(--line)}.modebar{grid-row:2}main{grid-row:3;min-height:0}
+    .tabbar{grid-column:1;grid-row:1/4;flex-direction:column;justify-content:center;border:0;border-right:1px solid var(--line);padding:10px;gap:12px}
+    .tabbar button{flex:0 0 62px}.pad{width:min(100%,760px);margin-inline:auto}
+    #view-chat.on{display:grid;grid-template-columns:minmax(190px,32%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden}
+    #view-chat #companion{grid-column:1;grid-row:1/5;align-self:stretch;margin:12px 0 16px 16px;display:flex;flex-direction:column;justify-content:center;gap:20px;text-align:center;min-width:0}
+    #view-chat #agentFace{width:min(88%,190px)}#view-chat #agentSize{position:absolute;right:12px;top:12px}
+    #view-chat #companion.expanded #agentFace{width:98%}
+    #brief,#messages,.chips,.composer{grid-column:2;min-width:0}#brief{grid-row:1}#messages{grid-row:2}.chips{grid-row:3}.composer{grid-row:4}
+  }
+  @media(max-height:540px) and (max-width:799px){#companion{margin:2px 12px;padding:5px 12px}#agentFace{width:38px}}
+  @media(max-height:650px) and (max-width:799px){
+    #view-chat #companion.expanded{display:flex;margin:4px 12px;padding:8px 12px}
+    #view-chat #companion.expanded #agentFace{width:min(15dvh,84px)}
+    #view-chat .chips{flex-shrink:0}
+  }
+  #callOverlay{overflow-y:auto}#overlayLive{padding:8px 16px 24px;width:min(100%,480px);margin-inline:auto}
+  #overlayLive #companion{margin:4px 0 12px}#callOverlay:has(#livePanel) .call-who{margin-top:12px}
+  #callOverlay:has(#livePanel) .call-who .avatar{display:none}
+  .mic-signal{font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:8px}.mic-signal meter{width:80px}
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+
+  <!-- Top bar -->
+  <div class="appbar">
+    <div class="avatar" id="barAvatar"></div>
+    <div class="who"><small id="brandName"></small>
+      <b id="barName"></b>
+      <span id="barRole"></span>
+    </div>
+    <button class="icon-btn" id="soundBtn" aria-pressed="true" title="Voice on/off" aria-label="Toggle voice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+    </button>
+    <button class="icon-btn" id="veilBtn" title="Privacy veil — cover the screen" aria-label="Privacy veil">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+    </button>
+  </div>
+
+  <!-- Mode switch -->
+  <div class="modebar">
+    <div class="seg" role="group" aria-label="Conversation mode">
+      <button id="modeChat" class="on" aria-pressed="true">Personal</button>
+      <button id="modeWork" class="work-off" aria-pressed="false">Work</button>
+    </div>
+  </div>
+
+  <main>
+    <!-- CHAT -->
+    <section class="view on" id="view-chat">
+      <div id="companion"><div id="agentFace" aria-hidden="true">
+        <div id="mouthPose" hidden></div>
+      </div><div><strong id="mascotName"></strong><span id="agentState">Ready to chat</span></div><button id="agentSize" type="button" aria-label="Expand mascot" aria-expanded="false">⤢</button></div>
+      <details id="brief" hidden><summary>Work brief</summary><label for="briefText">Notes to use in work replies</label><textarea id="briefText" maxlength="4000" rows="3" style="width:100%" placeholder="Paste the project facts, deadlines or tone to use…"></textarea></details>
+      <div id="messages" aria-live="polite"></div>
+      <div class="chips" id="chips"></div>
+      <form class="composer" id="composer">
+        <button type="button" class="mic-btn" id="micBtn" title="Device dictation may use your phone’s speech provider" aria-label="Dictate with device speech recognition">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
+        </button>
+        <textarea id="input" aria-label="Message" maxlength="6000" rows="1" placeholder="Message…" enterkeyhint="send"></textarea>
+        <button type="submit" class="send-btn" aria-label="Send">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
+        </button>
+      </form>
+    </section>
+
+    <!-- CHARACTERS -->
+    <section class="view" id="view-people">
+      <div class="pad">
+        <h1 class="screen-title">Settings</h1>
+        <form id="identityForm" class="identity-panel">
+          <h2 class="sec">Names &amp; roles</h2>
+          <div class="field"><label for="appNameInput">App name</label><input id="appNameInput" maxlength="36" required></div>
+          <div class="field"><label for="ownerInput">What should characters call you?</label><input id="ownerInput" maxlength="36" placeholder="Your preferred name"></div>
+          <div class="field"><label for="mascotInput">Mascot name</label><input id="mascotInput" maxlength="36" required></div>
+          <div class="field"><label for="interviewerSelect">Interview character</label><select id="interviewerSelect"></select></div>
+          <button class="big-btn" type="submit">Save settings</button>
+        </form>
+        <div id="charList"></div>
+        <button class="big-btn" id="newCharBtn">+ New character</button>
+        <p class="note" style="margin-top:10px;">Profiles and settings are saved in this browser.</p>
+
+        <form id="editor" class="hidden" style="margin-top:16px;">
+          <h2 class="sec">Character editor</h2>
+          <div class="field"><label for="fName">Name</label><input type="text" id="fName" maxlength="30" placeholder="Character name" /></div>
+          <div class="field"><label for="fAlias">Incoming caller name (optional)</label><input id="fAlias" maxlength="36" placeholder="Use character name"></div>
+          <div class="field"><label for="fRole">Role / who they are</label><input type="text" id="fRole" maxlength="60" placeholder="e.g. Cheerful best friend" /></div>
+          <div class="field"><label for="fTrait">Personality</label><textarea id="fTrait" maxlength="240" placeholder="How they talk, what they're like…"></textarea></div>
+          <div class="field"><label for="fGreet">First line when you open a chat</label><input type="text" id="fGreet" maxlength="120" placeholder="Hey! What's going on?" /></div>
+          <div class="field"><label for="fVoice">Voice (from this device)</label><select id="fVoice"></select></div>
+          <div class="row2">
+            <div class="field"><label for="fPitch">Pitch <span id="pitchVal"></span></label><input type="range" id="fPitch" min="0.5" max="1.8" step="0.05" /></div>
+            <div class="field"><label for="fRate">Speed <span id="rateVal"></span></label><input type="range" id="fRate" min="0.6" max="1.5" step="0.05" /></div>
+          </div>
+          <div class="field"><label>Colour</label><div class="swatches" id="swatches"></div></div>
+          <div class="row2">
+            <button type="button" class="big-btn ghost" id="testVoiceBtn">Hear voice</button>
+            <button type="submit" class="big-btn">Save character</button>
+          </div>
+          <button type="button" class="big-btn ghost" id="cancelEditBtn" style="margin-top:10px;">Cancel</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- CALL / DIAL -->
+    <section class="view" id="view-call">
+      <div class="pad">
+        <h1 class="screen-title">Calls</h1>
+        <div class="live-card" id="liveCard">
+          <div class="live-head">
+            <div class="avatar" id="liveAvatar" aria-hidden="true">H</div>
+            <div>
+              <h2 class="sec">Live call <span class="kind">Live voice</span></h2>
+              <p class="note" id="liveWho"></p>
+            </div>
+          </div>
+          <button class="big-btn" id="liveBtn">Call now</button>
+          <section id="livePanel" hidden><p id="liveStatus" role="status"></p><label class="mic-signal">Your microphone <meter id="micLevel" min="0" max="1" value="0"></meter></label><p id="liveCaption"></p>
+          <div id="clearTools"><button type="button" class="small-btn" id="clearAsk" disabled>Record a clear question</button>
+          <small class="note">Up to 20 seconds · local Whisper + Ollama</small>
+          <p id="clearResult" role="status" style="white-space:pre-wrap"></p>
+          <button type="button" class="small-btn" id="clearRead" hidden>Read answer aloud</button>
+          <button type="button" class="small-btn" id="clearResume" hidden>Resume Haru</button></div>
+          <div class="row2"><button class="big-btn ghost" id="liveMute">Mute mic</button><button class="big-btn" id="liveEnd">End call</button></div></section>
+        </div>
+
+        <h2 class="sec">Ring me later <span class="kind">Live voice</span></h2>
+        <p class="note">Your phone rings with the caller you pick. Answer to talk live for up to two minutes. Your microphone turns on only if you press Answer; Decline keeps it off. Keep this page open until it rings.</p>
+        <div class="field"><label for="callerSel">Who's calling</label><select id="callerSel"></select></div>
+        <div class="rescue-grid">
+          <button data-delay="0">Ring now</button>
+          <button data-delay="10">In 10 sec</button>
+          <button data-delay="30">In 30 sec</button>
+          <button data-delay="60">In 1 min</button>
+          <button data-delay="120">In 2 min</button>
+          <button data-delay="300">In 5 min</button>
+        </div>
+        <div class="pill-status" id="rescueStatus"></div>
+        <button class="big-btn ghost hidden" id="cancelRescueBtn" style="margin-top:6px;">Cancel scheduled call</button>
+        <div class="ring-style">
+          <p class="note">Ring screen</p>
+          <div class="seg">
+            <button id="styleAndroid">Android</button>
+            <button id="styleIos">iPhone</button>
+          </div>
+        </div>
+
+        <h2 class="sec">Interview practice <span class="kind">Live voice</span></h2>
+        <p class="note">Your selected interviewer calls you for up to two minutes. Afterwards you can ask for written feedback.</p>
+        <div class="field"><label for="jobBrief">The job (title, company, what they want)</label><textarea id="jobBrief" maxlength="1500" rows="3" placeholder="e.g. Junior data analyst at a Manchester bank: SQL, Excel, explaining numbers to non-experts."></textarea></div>
+        <label class="opt"><input type="checkbox" id="transcribeOpt"><span>Write down my answers for written feedback<span class="note">Your PC transcribes them for this call only. Nothing is saved unless you press Save.</span></span></label>
+        <button class="big-btn teal" id="interviewBtn">Start interview</button>
+        <section id="interviewLog" hidden>
+          <p class="note" id="interviewNote"></p>
+          <div id="interviewTurns"></div>
+          <div class="row2"><button class="big-btn" id="debriefBtn">Get written feedback</button><button class="big-btn ghost" id="discardInterview">Discard</button></div>
+          <div id="debriefOut" hidden><p id="debriefText"></p><div class="row2"><button class="big-btn teal" id="saveDebrief">Save feedback to Work</button></div></div>
+        </section>
+
+        <h2 class="sec">Pretend call <span class="kind">Live Haru voice</span></h2>
+        <p class="note">Dial any number to talk to your character through Haru. The number is for show; your microphone opens when you press Call.</p>
+        <div class="num-display" id="numDisplay"></div>
+        <div class="num-sub" id="numSub">Any number reaches your character</div>
+        <div class="keypad" id="keypad"></div>
+        <div class="dial-actions">
+          <span style="width:52px;"></span>
+          <button class="call-btn" id="dialBtn" aria-label="Call">
+            <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>
+          </button>
+          <button class="backspace" id="backBtn" aria-label="Delete last digit">⌫</button>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- FUN -->
+    <section class="view" id="view-fun">
+      <div class="pad">
+        <h1 class="screen-title">Activities</h1>
+        <h2 class="sec">Scenes</h2>
+        <div class="scene-grid" id="sceneGrid"></div>
+
+        <h2 class="sec">Excuse machine</h2>
+        <p class="note">A believable reason to leave. Read it out, or have your character say it on a call.</p>
+        <button class="big-btn teal" id="excuseBtn">Generate an excuse</button>
+        <div class="card" style="margin-top:10px;"><div class="meta"><p id="excuseText" style="-webkit-line-clamp:4;">Tap the button — your first excuse is on its way.</p></div></div>
+        <div class="row2">
+          <button class="big-btn ghost" id="excuseSpeakBtn">Say it out loud</button>
+          <button class="big-btn ghost" id="excuseCallBtn">Use it on a call</button>
+        </div>
+
+        <h2 class="sec">More fun</h2>
+        <div class="scene-grid">
+          <button class="scene" data-fun="quiz"><span class="tag">Game</span><b>Quiz me</b><span>Five quick questions from your character. Answers in chat.</span></button>
+          <button class="scene" data-fun="story"><span class="tag">Game</span><b>Story together</b><span>You write a line, they write a line. It gets weird fast.</span></button>
+          <button class="scene" data-fun="roast"><span class="tag">Cheeky</span><b>Gentle roast</b><span>A friendly teasing. They'll keep it kind, promise.</span></button>
+          <button class="scene" data-fun="hype"><span class="tag">Boost</span><b>Hype me up</b><span>Thirty seconds of pure encouragement, out loud if you want it.</span></button>
+        </div>
+
+        <h2 class="sec">Privacy</h2>
+        <button class="big-btn ghost" id="veilBtn2">Cover the screen with a shopping list</button>
+        <p class="note" style="margin-top:8px;">One tap covers everything with a dull shopping list. Handy on the train, in a meeting, anywhere.</p>
+      </div>
+    </section>
+  </main>
+
+  <!-- Bottom tabs -->
+  <nav class="tabbar" aria-label="Main navigation">
+    <button data-view="chat" class="on" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      Chat</button>
+    <button data-view="call">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.34 1.79.66 2.64a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.44-1.23a2 2 0 0 1 2.11-.45c.85.32 1.74.54 2.64.66A2 2 0 0 1 22 16.92z"/></svg>
+      Call</button>
+    <button data-view="fun">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      Fun</button>
+    <button data-view="people">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h5m5 0h6M4 12h9m5 0h2M4 18h2m5 0h9"/><circle cx="11.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></svg>
+      Settings</button>
+  </nav>
+
+  <!-- CALL OVERLAY -->
+  <div class="overlay ios" id="callOverlay" role="dialog" aria-label="Call screen">
+    <div class="call-top"><span id="callClock">9:41</span><span id="callNet">5G ▂▄▆</span></div>
+    <div class="call-who">
+      <div class="avatar" id="callAvatar"></div>
+      <h1 id="callName"></h1>
+      <p id="callStatus">calling…</p>
+      <p id="callHint" class="call-hint"></p>
+    </div>
+
+    <!-- incoming extras (iOS) -->
+    <div class="ios-extras" id="iosExtras">
+      <button id="remindBtn"><span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2.5M9 2h6"/></svg></span>Remind Me</button>
+      <button id="msgBtn"><span class="mini"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span>Message</button>
+    </div>
+
+    <div id="overlayLive"></div>
+    <!-- incoming answer row -->
+    <div class="call-answer" id="answerUI">
+      <div class="call-cell">
+        <button class="end-btn" id="declineBtn" aria-label="Decline call"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></button>
+        <span class="lbl">Decline</span>
+      </div>
+      <div class="call-cell">
+        <button class="accept-btn" id="acceptBtn" aria-label="Accept call"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg></button>
+        <span class="lbl">Accept</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- VEIL -->
+  <div class="overlay veil" id="veil" role="dialog" aria-modal="true" aria-label="Shopping list">
+    <p class="note" style="margin:0;">Notes</p>
+    <h1>Shopping &amp; bits</h1>
+    <div class="note-line">Milk, eggs, bread</div>
+    <div class="note-line">Book MOT — some time next month</div>
+    <div class="note-line">Water plants on Sunday</div>
+    <div class="note-line">Ring the council about the bins</div>
+    <div class="note-line">New batteries for the remote</div>
+    <button class="big-btn ghost exit" id="veilExit">Back to the app</button>
+  </div>
+
+  <div class="toast" id="toast" role="status"></div>
+</div>
+
+<script>
+"use strict";
+/* ============================== Data ============================== */
+var COLORS = ["#c8501b","#0e7a6d","#205c9e","#7a4a12","#8c2f4e","#3d6b1f","#44403c","#9e2b25"];
+var characters = [
+  { id:"alex", name:"Companion", role:"Your agent — helpful, straight-talking", trait:"Calm, capable and to the point. Knows your projects, keeps things organised, and never waffles.", greet:"What’s on your mind?", pitch:0.95, rate:1.0, color:COLORS[1], voice:"" },
+  { id:"emma", name:"Friend", role:"Best friend — warm and funny", trait:"Warm, quick-witted and always on your side. Loves a laugh, gives honest advice, keeps it light.", greet:"Hey you! Right, tell me everything.", pitch:1.15, rate:1.05, color:COLORS[0], voice:"" },
+  { id:"liam", name:"Mate", role:"Mate down the pub — banter", trait:"Easy-going, dry humour, football and food chat. Zero judgement, plenty of jokes.", greet:"Alright mate — what's occurring?", pitch:0.85, rate:1.0, color:COLORS[2], voice:"" },
+  { id:"sofia", name:"Coach", role:"Coach — focus and motivation", trait:"Direct, encouraging, allergic to excuses. Breaks big goals into small steps and checks in on them.", greet:"Okay. What are we getting done today?", pitch:1.05, rate:1.02, color:COLORS[4], voice:"" },
+  { id:"noah", name:"Storyteller", role:"Storyteller — mysteries & tales", trait:"Speaks in cliffhangers. Builds a mystery or story with you, one twist at a time.", greet:"I've been waiting to tell you this one… sit down.", pitch:0.9, rate:0.95, color:COLORS[6], voice:"" },
+  { id:"grace", name:"Family", role:"Gran — wise, kind, feeds everyone", trait:"Gentle, wise and practical. Solves most problems with tea, food and one good question.", greet:"Come in, love. Kettle's on — now, what's the matter?", pitch:1.1, rate:0.92, color:COLORS[3], voice:"" },
+  { id:"max", name:"Interviewer", role:"Interviewer — job practice", trait:"Professional and fair, but doesn't let you off easy. Asks one sharp question at a time and gives feedback.", greet:"Good to meet you. Let's begin — tell me about yourself.", pitch:0.92, rate:0.98, color:COLORS[7], voice:"" },
+  { id:"olivia", name:"Debater", role:"Debate partner — sharp thinker", trait:"Loves a good argument. Takes the other side on purpose, plays fair, and concedes when you land a point.", greet:"Pick a side. Any side. I'll take the other one.", pitch:1.08, rate:1.06, color:COLORS[5], voice:"" }
+];
+var defaultCallerNames = {grace:"Mum",max:"The boss",liam:"The garage",sofia:"A courier"};
+var SCENES = [
+  { id:"interview", tag:"Practice", name:"Job interview", desc:"Practise answering interview questions. Proper questions, real feedback.", charId:"max", open:"Let's treat this as the real thing. The role is yours to lose — first question: why this job?" },
+  { id:"tokyo", tag:"Roleplay", name:"Lost in Manchester", desc:"You're lost in a new city; call your guide for directions.", charId:"emma", open:"Okay don't panic — tell me what you can see around you and we'll get you un-lost." },
+  { id:"mystery", tag:"Roleplay", name:"The locked study", desc:"Question the storyteller and follow the clues.", charId:"noah", open:"The study door was locked from the inside. The window's open, and there's mud on the carpet. Where do you start?" },
+  { id:"debate", tag:"Sparring", name:"Debate club", desc:"Pick a side and defend it against your debate partner.", charId:"olivia", open:"Name the topic and your side. Pineapple on pizza counts, if you're brave." },
+  { id:"hardcall", tag:"Practice", name:"The difficult call", desc:"Rehearse asking for a refund, a raise, or a deadline.", charId:"sofia", open:"We'll rehearse it until it feels easy. Who are you calling, and what do you want out of it?" },
+  { id:"date", tag:"Roleplay", name:"Coffee chat", desc:"Easy small-talk practice over coffee. No awkward silences allowed.", charId:"emma", open:"Hey! I got you a flat white — hope that's okay. So… what's been the best part of your week?" }
+];
+var EXCUSES = [
+  "Sorry, I have to go — my car's just been clamped and the warden is literally standing next to it.",
+  "I need to run — the delivery I waited in all day for has just turned up at the wrong house.",
+  "Got to dash, my landlord's here about the boiler and he only had this one slot.",
+  "I have to leave now — my neighbour's locked out with a baby and I'm the spare-key person.",
+  "Sorry, urgent: my phone's on 2% and I'm expecting a call about a job — I need to get home to charge it.",
+  "I need to head off — the dog's got into the bin again and it's a full kitchen situation.",
+  "Can't stay — I've double-booked myself and the other thing started ten minutes ago.",
+  "I have to go, my train's the last one for an hour and the station's a proper walk from here."
+];
+
+var QUIZ = [
+  { q:"Quiz time! Question 1: What's the capital of Australia?", a:"Canberra — not Sydney, everyone falls for that one." },
+  { q:"Question 2: How many sides does a hexagon have?", a:"Six. Easy one." },
+  { q:"Question 3: What year did the first iPhone come out?", a:"2007. Ancient history now." },
+  { q:"Question 4: What's the chemical symbol for gold?", a:"Au — from the Latin 'aurum'." },
+  { q:"Last one, question 5: How many minutes in a full week?", a:"10,080. And that's the quiz — how did you do?" }
+];
+
+/* ============================== State ============================== */
+var state = {
+  activeId: "alex",
+  mode: "chat",           /* chat | work */
+  sound: true,
+  style: "ios",           /* ios | android */
+  scene: null,
+  quizStep: -1,
+  storyTurn: false,
+  dialled: "",
+  callerCharId: "alex",
+  editId: null,
+  editColor: COLORS[0]
+};
+function charById(id){ for (var i=0;i<characters.length;i++) if (characters[i].id===id) return characters[i]; return characters[0]; }
+function active(){ return charById(state.activeId); }
+function $(id){ return document.getElementById(id); }
+function initials(name){ return name.trim().split(/\s+/).map(function(w){return w[0];}).join("").slice(0,2).toUpperCase() || "?"; }
+
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("on");
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("on"); }, 2600);
+}
+
+/* ============================== Voices (device TTS) ============================== */
+var voiceList = [];
+function loadVoices(){
+  if (!("speechSynthesis" in window)) return;
+  voiceList = window.speechSynthesis.getVoices();
+  var sel = $("fVoice");
+  var keep = sel.value;
+  sel.innerHTML = "";
+  var auto = document.createElement("option"); auto.value = ""; auto.textContent = "Auto (match pitch to character)"; sel.appendChild(auto);
+  voiceList.forEach(function(v){
+    var o = document.createElement("option");
+    o.value = v.name; o.textContent = v.name + " — " + v.lang;
+    sel.appendChild(o);
+  });
+  sel.value = keep;
+}
+if ("speechSynthesis" in window){
+  loadVoices();
+  window.speechSynthesis.onvoiceschanged = loadVoices;
+}
+function pickVoice(c){
+  if (c.voice){
+    for (var i=0;i<voiceList.length;i++) if (voiceList[i].name===c.voice) return voiceList[i];
+  }
+  var en = voiceList.filter(function(v){ return /^en/i.test(v.lang); });
+  if (!en.length) return null;
+  /* spread characters across the device's English voices by pitch */
+  var idx = Math.min(en.length-1, Math.floor(((c.pitch - 0.5) / 1.3) * en.length));
+  return en[Math.max(0, idx)];
+}
+function speak(text, c){
+  if (!state.sound || !("speechSynthesis" in window) || !text) return;
+  c = c || active();
+  window.speechSynthesis.cancel();
+  var u = new SpeechSynthesisUtterance(text);
+  var v = pickVoice(c); if (v) u.voice = v;
+  u.pitch = c.pitch; u.rate = c.rate;
+  trackReadAloud(u);
+  window.speechSynthesis.speak(u);
+}
+
+/* ============================== Chat ============================== */
+var messagesEl = $("messages"), inputEl = $("input");
+function addMsg(text, who, speakIt){
+  var d = document.createElement("div");
+  d.className = "msg " + who;
+  d.textContent = text;
+  if (who === "them"){
+    var b = document.createElement("button");
+    b.className = "speak"; b.type = "button"; b.textContent = "▶ Hear it";
+    b.addEventListener("click", function(){ speak(text); });
+    d.appendChild(document.createElement("br"));
+    d.appendChild(b);
+  }
+  messagesEl.appendChild(d);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+  if (speakIt && who === "them") speak(text);
+}
+function setChips(list){
+  var box = $("chips"); box.innerHTML = "";
+  list.forEach(function(label){
+    var b = document.createElement("button");
+    b.className = "chip"; b.type = "button"; b.textContent = label;
+    b.addEventListener("click", function(){ sendUser(label); });
+    box.appendChild(b);
+  });
+}
+var CHAT_CHIPS = ["How's your day going?", "Tell me something fun", "Give me an idea", "Let's do a scene"];
+var WORK_CHIPS = ["Help me plan this", "Draft an email", "Explain it simply", "Summarise this", "What are the risks?"];
+function refreshChips(){ setChips(state.mode === "work" ? WORK_CHIPS : CHAT_CHIPS); }
+
+function funReply(text){
+  var c = active();
+  var t = text.toLowerCase();
+  if (state.quizStep >= 0 && state.quizStep < QUIZ.length){
+    var item = QUIZ[state.quizStep];
+    state.quizStep++;
+    if (state.quizStep >= QUIZ.length){ state.quizStep = -1; refreshChips(); return item.a + " Quiz over — rematch any time from the Fun tab."; }
+    return item.a + "\n\n" + QUIZ[state.quizStep].q;
+  }
+}
+$("composer").addEventListener("submit", function(e){ e.preventDefault(); sendUser(inputEl.value); });
+inputEl.addEventListener("input", function(){
+  inputEl.style.height = "auto"; inputEl.style.height = Math.min(110, inputEl.scrollHeight) + "px";
+});
+inputEl.addEventListener("keydown", function(e){
+  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendUser(inputEl.value); }
+});
+
+/* Mic (device speech recognition, if the browser offers it) */
+var recog = null;
+if ("webkitSpeechRecognition" in window || "SpeechRecognition" in window){
+  var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recog = new SR(); recog.lang = "en-GB"; recog.interimResults = false;
+  recog.onresult = function(ev){ inputEl.value = ev.results[0][0].transcript; sendUser(inputEl.value); };
+  recog.onend = function(){ $("micBtn").classList.remove("listening"); };
+  recog.onerror = function(){ $("micBtn").classList.remove("listening"); };
+}
+$("micBtn").addEventListener("click", function(){
+  if (!recog){ toast("Voice typing isn't available in this browser — typing works fine."); return; }
+  $("micBtn").classList.add("listening");
+  try { recog.start(); } catch(e){ $("micBtn").classList.remove("listening"); }
+});
+
+/* ============================== Mode ============================== */
+function setMode(m){
+  state.mode = m; state.scene = null; state.storyTurn = false; state.quizStep = -1;
+  $("brief").hidden = m !== "work";
+  $("modeChat").classList.toggle("on", m === "chat");
+  $("modeChat").setAttribute("aria-pressed", String(m === "chat"));
+  $("modeWork").setAttribute("aria-pressed", String(m === "work"));
+  var w = $("modeWork");
+  w.classList.toggle("on", m === "work");
+  w.classList.toggle("work", m === "work");
+  refreshChips();
+  restoreChat();
+
+}
+$("modeChat").addEventListener("click", function(){ if (state.mode!=="chat") setMode("chat"); });
+$("modeWork").addEventListener("click", function(){ if (state.mode!=="work") setMode("work"); });
+
+/* Sound toggle */
+$("soundBtn").addEventListener("click", function(){
+  state.sound = !state.sound;
+  localStorage.setItem("haru.sound", JSON.stringify(state.sound));
+  this.setAttribute("aria-pressed", String(state.sound));
+  if (!state.sound && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  toast(state.sound ? "Voice on" : "Voice off — captions only");
+});
+
+/* ============================== Views / tabs ============================== */
+function showView(name){
+  ["chat","people","call","fun"].forEach(function(v){
+    $("view-"+v).classList.toggle("on", v === name);
+  });
+  var tabs = document.querySelectorAll(".tabbar button");
+  tabs.forEach(function(b){
+    const selected = b.dataset.view === name;
+    b.classList.toggle("on", selected);
+    if (selected) b.setAttribute("aria-current","page"); else b.removeAttribute("aria-current");
+  });
+  if (name === "chat") messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+document.querySelectorAll(".tabbar button").forEach(function(b){
+  b.addEventListener("click", function(){ showView(b.getAttribute("data-view")); });
+});
+
+/* ============================== Characters UI ============================== */
+function renderBar(){
+  var c = active();
+  $("barAvatar").textContent = initials(c.name);
+  $("barAvatar").style.background = c.color;
+  $("barName").textContent = c.name;
+  $("barRole").textContent = c.role;
+}
+function renderChars(){
+  var box = $("charList"); box.innerHTML = "";
+  var h = document.createElement("h2"); h.className = "sec"; h.textContent = "Character profiles"; box.appendChild(h);
+  characters.forEach(function(c){
+    var card = document.createElement("div"); card.className = "card";
+    var av = document.createElement("div"); av.className = "avatar"; av.textContent = initials(c.name); av.style.background = c.color;
+    var meta = document.createElement("div"); meta.className = "meta";
+    var b = document.createElement("b"); b.textContent = c.name + (c.id === state.activeId ? " · active" : "");
+    var s = document.createElement("span"); s.textContent = c.role;
+    var p = document.createElement("p"); p.textContent = c.trait;
+    meta.appendChild(b); meta.appendChild(s); meta.appendChild(p);
+    var acts = document.createElement("div"); acts.className = "actions";
+    var talk = document.createElement("button"); talk.className = "small-btn primary"; talk.textContent = "Chat";
+    talk.addEventListener("click", function(){ setActive(c.id, true); });
+    var call = document.createElement("button"); call.className = "small-btn"; call.textContent = "Call";
+    call.addEventListener("click", function(){ state.callerCharId = c.id; syncCallerSel(); startOutgoing(c); });
+    var edit = document.createElement("button"); edit.className = "small-btn"; edit.textContent = "Edit";
+    edit.addEventListener("click", function(){ openEditor(c.id); });
+    acts.appendChild(talk); acts.appendChild(call); acts.appendChild(edit);
+    card.appendChild(av); card.appendChild(meta); card.appendChild(acts);
+    box.appendChild(card);
+  });
+}
+function setActive(id, greet){
+  state.activeId = id; state.storyTurn = false; state.scene = null; state.quizStep = -1;
+  renderBar(); renderChars();
+  restoreChat();
+  showView("chat");
+  if (greet) toast("Now talking to " + active().name);
+}
+
+/* Editor */
+function fillVoiceSelect(selected){
+  loadVoices();
+  $("fVoice").value = selected || "";
+}
+function renderSwatches(){
+  var box = $("swatches"); box.innerHTML = "";
+  COLORS.forEach(function(col){
+    var b = document.createElement("button");
+    b.type = "button"; b.className = "swatch" + (col === state.editColor ? " on" : "");
+    b.style.background = col; b.setAttribute("aria-label", "Colour " + col);
+    b.addEventListener("click", function(){ state.editColor = col; renderSwatches(); });
+    box.appendChild(b);
+  });
+}
+function openEditor(id){
+  var c = id ? charById(id) : null;
+  state.editId = id;
+  $("fName").value = c ? c.name : "";
+  $("fAlias").value = c ? c.callerName || "" : "";
+  $("fRole").value = c ? c.role : "";
+  $("fTrait").value = c ? c.trait : "";
+  $("fGreet").value = c ? c.greet : "";
+  $("fPitch").value = c ? c.pitch : 1.0;
+  $("fRate").value = c ? c.rate : 1.0;
+  state.editColor = c ? c.color : COLORS[characters.length % COLORS.length];
+  fillVoiceSelect(c ? c.voice : "");
+  updRangeLabels(); renderSwatches();
+  $("editor").classList.remove("hidden");
+  $("editor").scrollIntoView({ behavior:"smooth", block:"start" });
+}
+function updRangeLabels(){
+  $("pitchVal").textContent = "· " + Number($("fPitch").value).toFixed(2);
+  $("rateVal").textContent = "· " + Number($("fRate").value).toFixed(2);
+}
+$("fPitch").addEventListener("input", updRangeLabels);
+$("fRate").addEventListener("input", updRangeLabels);
+$("newCharBtn").addEventListener("click", function(){ openEditor(null); });
+$("cancelEditBtn").addEventListener("click", function(){ $("editor").classList.add("hidden"); });
+$("testVoiceBtn").addEventListener("click", function(){
+  var probe = {
+    name: $("fName").value || "Someone", voice: $("fVoice").value,
+    pitch: Number($("fPitch").value), rate: Number($("fRate").value)
+  };
+  var wasOff = !state.sound; if (wasOff) state.sound = true;
+  speak("Hi, I'm " + probe.name + ". This is how I'll sound.", probe);
+  if (wasOff) setTimeout(function(){ state.sound = false; }, 50);
+});
+$("editor").addEventListener("submit", function(e){
+  e.preventDefault();
+  var name = $("fName").value.trim();
+  if (!name){ toast("Give them a name first."); return; }
+  var data = {
+    name: name, callerName: $("fAlias").value.trim(),
+    role: $("fRole").value.trim() || "A character of your own making",
+    trait: $("fTrait").value.trim() || "A personality waiting to be written.",
+    greet: $("fGreet").value.trim() || ("Hi, I'm " + name + ". What shall we talk about?"),
+    voice: $("fVoice").value,
+    pitch: Number($("fPitch").value),
+    rate: Number($("fRate").value),
+    color: state.editColor
+  };
+  if (state.editId){
+    var c = charById(state.editId);
+    for (var k in data) c[k] = data[k];
+    toast(name + " updated");
+  } else {
+    data.id = "c" + Date.now();
+    characters.push(data);
+    state.editId = data.id;
+    toast(name + " created");
+  }
+  localStorage.setItem("haru.characters", JSON.stringify(characters));
+  $("editor").classList.add("hidden");
+  renderBar(); renderChars(); syncCallerSel(); refreshIdentity(); restoreChat();
+});
+
+/* ============================== Dial pad ============================== */
+var KEYS = [["1",""],["2","ABC"],["3","DEF"],["4","GHI"],["5","JKL"],["6","MNO"],["7","PQRS"],["8","TUV"],["9","WXYZ"],["*",""],["0","+"],["#",""]];
+var keypad = $("keypad");
+KEYS.forEach(function(k){
+  var b = document.createElement("button");
+  b.className = "key"; b.type = "button";
+  var bold = document.createElement("b"); bold.textContent = k[0];
+  var sub = document.createElement("span"); sub.textContent = k[1];
+  b.appendChild(bold); b.appendChild(sub);
+  b.addEventListener("click", function(){
+    if (state.dialled.length < 18) state.dialled += k[0];
+    renderDial();
+    if (navigator.vibrate) navigator.vibrate(8);
+  });
+  keypad.appendChild(b);
+});
+function renderDial(){
+  $("numDisplay").textContent = state.dialled;
+  $("numSub").textContent = state.dialled
+    ? "Calling this number reaches " + active().name + " through Haru"
+    : "Type any number — it always reaches your character";
+}
+$("backBtn").addEventListener("click", function(){ state.dialled = state.dialled.slice(0,-1); renderDial(); });
+$("dialBtn").addEventListener("click", function(){
+  if (!state.dialled){ toast("Dial a number first — any number works."); return; }
+  startOutgoing(active());
+});
+
+/* Caller picker */
+function syncCallerSel(){
+  var sel = $("callerSel"); sel.innerHTML = "";
+  characters.forEach(c => sel.add(new Option(c.callerName || c.name, c.id)));
+  sel.value = state.callerCharId;
+}
+$("callerSel").addEventListener("change", function(){ state.callerCharId = this.value; });
+
+/* Style toggle */
+function setStyle(s){
+  state.style = s;
+  $("styleAndroid").classList.toggle("on", s === "android");
+  $("styleIos").classList.toggle("on", s === "ios");
+}
+$("styleAndroid").addEventListener("click", function(){ setStyle("android"); });
+$("styleIos").addEventListener("click", function(){ setStyle("ios"); });
+
+/* ============================== Call engine ============================== */
+var ringingCaller = null;
+var overlay = $("callOverlay");
+function showCaller(c, ringing) {
+  overlay.className = "overlay on " + state.style;
+  $("callClock").textContent = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
+  $("callAvatar").textContent = initials(c.name);
+  $("callAvatar").style.background = c.color;
+  $("callName").textContent = c.name;
+  $("callStatus").textContent = ringing ? "Incoming call" : "Voice call";
+  $("callHint").textContent = ringing ? "Haru-4B · microphone opens on answer" : "Haru-4B · speech.cpp";
+  $("answerUI").classList.toggle("hidden", !ringing);
+  $("iosExtras").style.display = ringing && state.style === "ios" ? "flex" : "none";
+}
+function closeCaller() {
+  ringingCaller = null;
+  overlay.classList.remove("on");
+  $("liveCard").append($("livePanel"));
+}
+function startOutgoing(c, options = {}, incoming = false) {
+  if (live) return toast("End the current call first.");
+  showView("call");
+  showCaller(c, false);
+  ringingCaller = null;
+  $("overlayLive").append($("livePanel"));
+  startLive(c, incoming, {...options, overlay:true});
+}
+function selectedCaller(){
+  const character = charById(state.callerCharId);
+  const name = character.callerName || character.name;
+  return {...character, name, trait:"You are calling as " + name + ". " + character.trait};
+}
+function startIncoming(caller){
+  if (document.hidden || $("veil").classList.contains("on")) return;
+  if (live || overlay.classList.contains("on")) return toast("Incoming call from " + caller.name + " missed during your current call.");
+  ringingCaller = caller;
+  showCaller(caller, true);
+  if (navigator.vibrate) navigator.vibrate([300,150,300,150,300]);
+}
+$("acceptBtn").onclick = () => { if (ringingCaller) startOutgoing(ringingCaller, {}, true); };
+$("declineBtn").onclick = closeCaller;
+$("remindBtn").onclick = () => { const c = ringingCaller; closeCaller(); clearTimeout(rescueTimer); rescueTimer = setTimeout(() => startIncoming(c), 60000); toast("Will ring again in a minute."); };
+$("msgBtn").onclick = () => { const c = ringingCaller; closeCaller(); if(c) setActive(c.id, true); };
+/* Rescue scheduling */
+var rescueTimer = null;
+document.querySelectorAll(".rescue-grid button").forEach(function(b){
+  b.addEventListener("click", function(){
+    var delay = Number(b.getAttribute("data-delay"));
+    var caller = selectedCaller();
+    clearTimeout(rescueTimer);
+    $("cancelRescueBtn").classList.remove("hidden");
+    if (delay === 0){
+      $("rescueStatus").textContent = "";
+      $("cancelRescueBtn").classList.add("hidden");
+      startIncoming(caller); return;
+    }
+    $("rescueStatus").textContent = caller.name + " will ring you in " + (delay >= 60 ? (delay/60) + " min" : delay + " sec") + " — act natural.";
+    rescueTimer = setTimeout(function(){
+      $("rescueStatus").textContent = "";
+      $("cancelRescueBtn").classList.add("hidden");
+      startIncoming(caller);
+    }, delay * 1000);
+  });
+});
+$("cancelRescueBtn").addEventListener("click", function(){
+  clearTimeout(rescueTimer);
+  $("rescueStatus").textContent = "Rescue call cancelled.";
+  this.classList.add("hidden");
+});
+
+/* ============================== Fun tab ============================== */
+var sceneGrid = $("sceneGrid");
+SCENES.forEach(function(sc){
+  var b = document.createElement("button");
+  b.className = "scene"; b.type = "button";
+  var tag = document.createElement("span"); tag.className = "tag"; tag.textContent = sc.tag;
+  var nm = document.createElement("b"); nm.textContent = sc.name;
+  var ds = document.createElement("span"); ds.textContent = sc.desc;
+  b.appendChild(tag); b.appendChild(nm); b.appendChild(ds);
+  b.addEventListener("click", function(){
+    setMode("chat"); state.activeId = sc.charId; state.scene = sc.id;
+    renderBar(); renderChars();
+    messagesEl.innerHTML = "";
+    addMsg(sc.open, "them", true);
+    showView("chat");
+    toast("Scene: " + sc.name + " — with " + charById(sc.charId).name);
+  });
+  sceneGrid.appendChild(b);
+});
+document.querySelectorAll("[data-fun]").forEach(function(b){
+  b.addEventListener("click", function(){
+    setMode("chat"); state.scene = null; restoreChat(); var kind = b.getAttribute("data-fun");
+    showView("chat");
+    if (kind === "quiz"){
+      state.quizStep = 0;
+      addMsg("Right — quiz mode. No Googling, I can tell. " + QUIZ[0].q, "them", true);
+    } else if (kind === "story"){
+      state.storyTurn = true;
+      addMsg("Story rules: you write a line, I write a line. Start us off — any first line you like.", "them", true);
+    } else if (kind === "roast"){
+      addMsg("A gentle roast, as requested: you open fifteen tabs 'to read later' and we both know those tabs are in a museum now. There. That's as mean as I get.", "them", true);
+    } else if (kind === "hype"){
+      addMsg("Listen. You've handled every single bad day you've ever had — that's a 100% record. Whatever's next, you're the person I'd bet on. Now go and take the first small step.", "them", true);
+    }
+  });
+});
+var currentExcuse = EXCUSES[0];
+$("excuseBtn").addEventListener("click", function(){
+  currentExcuse = EXCUSES[Math.floor(Math.random()*EXCUSES.length)];
+  $("excuseText").textContent = currentExcuse;
+});
+$("excuseSpeakBtn").addEventListener("click", function(){ speak(currentExcuse); });
+$("excuseCallBtn").addEventListener("click", function(){
+  state.callerCharId = state.activeId; syncCallerSel();
+  startOutgoing(active(), {situation:"You have phoned with this reason: " + currentExcuse}, true);
+});
+
+/* ============================== Veil ============================== */
+var veilTrigger;
+function openVeil(e){
+  veilTrigger = e.currentTarget;
+  if ("speechSynthesis" in window) window.speechSynthesis.cancel();
+  recog?.abort();
+  for (const el of $("phone").children) if (el !== $("veil")) el.inert = true;
+  $("veil").classList.add("on");
+  $("veilExit").focus();
+}
+$("veilBtn").addEventListener("click", openVeil);
+$("veilBtn2").addEventListener("click", openVeil);
+$("veilExit").addEventListener("click", function(){
+  $("veil").classList.remove("on");
+  for (const el of $("phone").children) el.inert = false;
+  veilTrigger?.focus();
+});
+
+/* ============================== Init ============================== */
+</script>
+<script src="/mascot.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>
