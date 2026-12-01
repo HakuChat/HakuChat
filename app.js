@@ -7,7 +7,7 @@ characters = readSaved("haru.characters", characters);
 /* N1: first-run defaults are person names now, not role labels. Saved characters
    keep whatever the user called them — except an untouched default label, which
    is renamed to its new person name. Exact match only, so a user's own rename
-   is never clobbered, and Faiz's saved characters (e.g. Eli) are untouched. */
+   or own character is never touched. */
 const _oldDefaultNames = {alex:"Companion", emma:"Friend", liam:"Mate", sofia:"Coach", noah:"Storyteller", grace:"Family", max:"Interviewer", olivia:"Debater"};
 const _newDefaultNames = {alex:"Alex", emma:"Emma", liam:"Liam", sofia:"Sofia", noah:"Noah", grace:"Grace", max:"Max", olivia:"Olivia"};
 let _renamedDefaults = false;
@@ -311,8 +311,7 @@ function resetQuestion(s) {
 }
 $("clearResume").onclick = () => { if (live) resetQuestion(live); };
 /* "Read aloud" is the phone's own speechSynthesis voice, NOT Haru's voice.
-   A real Haru-voice path exists but needs a gateway endpoint first (the backend
-   worker owns server.py): speech.cpp can speak arbitrary text locally with
+   A local text-to-speech path would need a gateway endpoint first: speech.cpp can speak arbitrary text with
    `speech tts qwen3-tts-0.6b --voice ryan -o out.wav "text"`, and `speech serve`
    answers OpenAI-compatible POST /v1/audio/speech. Note the voice would be a
    Qwen3-TTS packaged speaker (Ryan/Aiden for English), not Haru's own voice —

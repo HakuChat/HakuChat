@@ -8,8 +8,9 @@
 // example (MIT, see ATTRIBUTIONS.md). Written by hand for this app; no code
 // copied from that repo.
 //
-// Bump CACHE on every release that changes a shell file, or the phone keeps
-// serving the old shell.
+// Network first: the phone always gets the PC's current files when the PC
+// answers, and the cached copy is only an offline fallback. So a new release
+// never needs a manual cache bump to reach the phone.
 const CACHE = "haku-chat-v1";
 
 // The whole app shell. Keep this list in step with server.py asset() —
@@ -50,6 +51,14 @@ self.addEventListener("fetch", (event) => {
   if (url.pathname.startsWith("/api/") || url.pathname.startsWith("/v1/")) return;
   if (!SHELL.includes(url.pathname)) return;
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        if (response.ok) {
+          const copy = response.clone();
+          event.waitUntil(caches.open(CACHE).then((cache) => cache.put(event.request, copy)));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });
