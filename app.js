@@ -445,7 +445,9 @@ $("discardInterview").onclick = () => {
 function leave() { hangup(); }
 window.addEventListener("pagehide", leave);
 document.addEventListener("visibilitychange", () => { if (document.hidden) leave(); });
-document.querySelectorAll(".tabbar button,#veilBtn,#veilBtn2").forEach(b => b.addEventListener("click", () => hangup()));
+// Leaving the Call tab ends the call (its controls would be hidden). The privacy veil does not:
+// it only covers the screen, so a call keeps going behind it.
+document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => hangup()));
 // Keep the "Call now" line in step with the chosen character.
 const _showView = showView;
 showView = function (name) { _showView(name); document.body.dataset.view = name; if (name === "call") renderLiveWho(); drawAgent(); };

@@ -71,6 +71,9 @@ async def run(label, background=None):
     # Haru streams its frames at its own steady pace. What matters is whether it keeps a
     # 133 ms beat: gaps between its frames, and how far behind that beat the last frame falls.
     gaps = sorted((b - a) * 1000 for a, b in zip(got, got[1:]))
+    if not gaps:
+        print(f"{label:<28} no audio frames received from Haru (is it running and answering?)")
+        return gaps
     behind = max(0.0, (got[-1] - got[0] - (len(got) - 1) * FRAME / rate) * 1000) if len(got) > 1 else 0.0
     p = lambda q: gaps[min(len(gaps) - 1, int(q * len(gaps)))]
     print(f"{label:<28} frames {len(got):3d}  gap median {statistics.median(gaps):6.1f} ms  "
@@ -90,6 +93,8 @@ async def main():
     await run("Haru alone (warm-up)")
     base = await run("Haru alone")
     busy = await run("Haru + Whisper on the CPU", whisper_load)
+    if not base or not busy:
+        return
     print(f"change in p95 gap: {busy[int(0.95 * len(busy))] - base[int(0.95 * len(base))]:+.1f} ms "
           "(a frame is 133 ms; gaps well over 133 ms would be audible stutter)")
 

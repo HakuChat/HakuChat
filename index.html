@@ -1127,6 +1127,9 @@ SCENES.forEach(function(sc){
   b.addEventListener("click", function(){
     setMode("chat"); state.activeId = sc.charId; state.scene = sc.id;
     renderBar(); renderChars();
+    // A scene starts fresh: the model sees the opener, not an older run of this scene.
+    threads[threadKey()] = [{role:"assistant", content:sc.open}];
+    localStorage.setItem("haru.threads", JSON.stringify(threads));
     messagesEl.innerHTML = "";
     addMsg(sc.open, "them", true);
     showView("chat");
