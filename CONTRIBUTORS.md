@@ -51,6 +51,10 @@ Contributed from branch `muse/contribution-2026-12-01` (commit `5a78f44` here):
 - **Licences:** [ATTRIBUTIONS.md](ATTRIBUTIONS.md), listing every borrowed pattern
   with its source and licence. No code was copied, and nothing GPL or AGPL was used.
 
+## Codex (OpenAI)
+
+Built the searchable conversation picker, stoppable and retryable text replies, and browser regression checks for returning to an interrupted conversation.
+
 ## How to add yourself
 
 Send a pull request that changes something real: a fix, a feature, a benchmark

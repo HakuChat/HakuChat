@@ -399,6 +399,24 @@
   #overlayLive #companion{margin:4px 0 12px}#callOverlay:has(#livePanel) .call-who{margin-top:12px}
   #callOverlay:has(#livePanel) .call-who .avatar{display:none}
   .mic-signal{font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:8px}.mic-signal meter{width:80px}
+  .conversation-button,.reply-action{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);color:var(--ink);font-weight:600;padding:0 14px;min-height:44px}
+  .conversation-button{margin-left:auto}
+  #conversationPicker{width:min(30rem,calc(100% - 1.5rem));max-height:78dvh;padding:0;border:1px solid #395047;border-radius:22px;color:var(--ink);background:#0d1311;box-shadow:var(--shadow)}
+  #conversationPicker::backdrop{background:#000b}
+  .picker-head{position:sticky;top:0;background:#0d1311;padding:16px 18px 10px}
+  .picker-head header{display:flex;align-items:center;justify-content:space-between}
+  .picker-head h2{margin:0;font:700 1.5rem var(--round);letter-spacing:-.04em}
+  .picker-head input{width:100%;margin-top:10px;padding:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px}
+  #conversationList{display:grid;gap:4px;padding:0 12px 12px}
+  .thread-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;text-align:left;padding:10px;border:1px solid transparent;border-radius:14px;background:none;color:var(--ink)}
+  .thread-row[aria-current="true"]{background:var(--accent-soft);border-color:#34594d}
+  .thread-row strong,.thread-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .thread-row small{margin-top:3px;font-size:.875rem;color:var(--ink-soft)}
+  .reply-recovery{align-self:flex-start;max-width:100%;margin:4px 0;color:var(--ink-soft);font-size:.9rem}
+  .reply-recovery p{margin:0 0 6px}
+  #stopReply{color:var(--accent)}
+  .composer textarea{min-width:0}
+  .composer [hidden]{display:none}
 </style>
 </head>
 <body>
@@ -425,7 +443,15 @@
       <button id="modeChat" class="on" aria-pressed="true">Personal</button>
       <button id="modeWork" class="work-off" aria-pressed="false">Work</button>
     </div>
+    <button class="conversation-button" id="openConversations" aria-haspopup="dialog">Conversations</button>
   </div>
+  <dialog id="conversationPicker" aria-labelledby="pickerTitle">
+    <div class="picker-head"><header><h2 id="pickerTitle">Conversations</h2>
+      <form method="dialog"><button class="icon-btn" aria-label="Close conversations">✕</button></form></header>
+      <input id="threadSearch" type="search" aria-label="Find a conversation" placeholder="Find a character or scene" />
+    </div>
+    <div id="conversationList"></div>
+  </dialog>
 
   <main>
     <!-- CHAT -->
@@ -441,9 +467,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
         </button>
         <textarea id="input" aria-label="Message" maxlength="6000" rows="1" placeholder="Message…" enterkeyhint="send"></textarea>
-        <button type="submit" class="send-btn" aria-label="Send">
+        <button type="submit" class="send-btn" id="sendMessage" aria-label="Send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
         </button>
+        <button type="button" id="stopReply" class="reply-action" hidden>Stop reply</button>
       </form>
     </section>
 
@@ -844,7 +871,7 @@ inputEl.addEventListener("input", function(){
   inputEl.style.height = "auto"; inputEl.style.height = Math.min(110, inputEl.scrollHeight) + "px";
 });
 inputEl.addEventListener("keydown", function(e){
-  if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendUser(inputEl.value); }
+  if (e.key === "Enter" && !e.shiftKey && !e.isComposing){ e.preventDefault(); sendUser(inputEl.value); }
 });
 
 /* Mic: voice typing transcribed by Whisper on your own PC. Audio never leaves your devices. */
@@ -862,21 +889,26 @@ async function stopDictation(transcribe){
     var r = await fetch("/api/question-audio?rate=" + d.ctx.sampleRate, {method:"POST", body:new Blob(d.chunks, {type:"application/octet-stream"})});
     if (!r.ok) throw Error((await r.text()).slice(0, 180));
     var text = (await r.json()).text;
-    inputEl.value = (inputEl.value.trim() ? inputEl.value.trim() + " " : "") + text;
-    inputEl.focus();
+    appendDictation(d.key, text);
   } catch(e){ toast(e.message || "Couldn't write that down. Try again."); }
 }
 $("micBtn").addEventListener("click", async function(){
   if (dictation) return stopDictation(true);
   if (!navigator.mediaDevices || !window.AudioWorkletNode){ toast("Voice typing needs the app's HTTPS address. Typing works fine."); return; }
+  var key = threadKey();
   var stream = null, ctx = null;
   try {
     ctx = new AudioContext();
     await ctx.resume();
     stream = await navigator.mediaDevices.getUserMedia({audio:{channelCount:1, echoCancellation:true, noiseSuppression:true, autoGainControl:true}});
     await ctx.audioWorklet.addModule("/capture.js");
+    if ($("veil").classList.contains("on")) {
+      stream.getTracks().forEach(t => t.stop());
+      await ctx.close();
+      return;
+    }
     var node = new AudioWorkletNode(ctx, "haru-capture");
-    var d = dictation = {stream:stream, ctx:ctx, chunks:[]};
+    var d = dictation = {stream:stream, ctx:ctx, chunks:[], key:key};
     node.port.onmessage = function(e){ d.chunks.push(e.data); };
     ctx.createMediaStreamSource(stream).connect(node);
     node.connect(ctx.destination);
@@ -893,8 +925,8 @@ $("micBtn").addEventListener("click", async function(){
 });
 
 /* ============================== Mode ============================== */
-function setMode(m){
-  state.mode = m; state.scene = null; state.storyTurn = false; state.quizStep = -1;
+function setMode(m, scene = null){
+  state.mode = m; state.scene = scene; state.storyTurn = false; state.quizStep = -1;
   $("brief").hidden = m !== "work";
   $("modeChat").classList.toggle("on", m === "chat");
   $("modeChat").setAttribute("aria-pressed", String(m === "chat"));
@@ -1186,8 +1218,9 @@ SCENES.forEach(function(sc){
     // A scene starts fresh: the model sees the opener, not an older run of this scene.
     threads[threadKey()] = [{role:"assistant", content:sc.open}];
     localStorage.setItem("haru.threads", JSON.stringify(threads));
-    messagesEl.innerHTML = "";
-    addMsg(sc.open, "them", true);
+    resetSceneReply();
+    restoreChat();
+    speak(sc.open);
     showView("chat");
     toast("Scene: " + sc.name + " — with " + charById(sc.charId).name);
   });
@@ -1247,7 +1280,7 @@ var veilTrigger;
 function openVeil(e){
   veilTrigger = e.currentTarget;
   if ("speechSynthesis" in window) window.speechSynthesis.cancel();
-  recog?.abort();
+  stopDictation(false);
   for (const el of $("phone").children) if (el !== $("veil")) el.inert = true;
   $("veil").classList.add("on");
   $("veilExit").focus();

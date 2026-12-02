@@ -47,15 +47,125 @@ $("briefText").oninput = () => localStorage.setItem("haru.brief", JSON.stringify
 const threads = readSaved("haru.threads", {});
 const pending = new Map();
 function threadKey() { return [state.mode, state.activeId, state.scene || ""].join("/"); }
-function restoreChat() {
-  messagesEl.replaceChildren();
-  const items = threads[threadKey()] || [];
-  if (!items.length) addMsg(state.mode === "work" ? "What are we working on? Paste your notes or a draft." : active().greet, "them");
-  for (const item of items) addMsg(item.content, item.role === "user" ? "me" : "them");
-  const turn = pending.get(threadKey());
-  if (turn) { addMsg(turn.text, "me"); messagesEl.append(turn.progress); }
+const drafts = new Map();
+const replyErrors = new Map();
+let composerKey = null;
+
+function restoreDraft() {
+  const key = threadKey();
+  if (composerKey === key) return;
+  if (composerKey && inputEl.value) drafts.set(composerKey, inputEl.value);
+  else drafts.delete(composerKey);
+  composerKey = key;
+  inputEl.value = drafts.get(key) || "";
+  inputEl.dispatchEvent(new Event("input"));
+}
+function appendDictation(key, text) {
+  const current = key === threadKey();
+  const draft = current ? inputEl.value : drafts.get(key) || "";
+  const next = [draft.trim(), text].filter(Boolean).join(" ").slice(0, 6000);
+  if (current) {
+    inputEl.value = next;
+    inputEl.dispatchEvent(new Event("input"));
+    inputEl.focus();
+  } else drafts.set(key, next);
+}
+function syncReplyControls() {
+  const busy = pending.has(threadKey());
+  $("sendMessage").hidden = busy;
+  $("stopReply").hidden = !busy;
   drawAgent();
 }
+$("stopReply").onclick = () => pending.get(threadKey())?.controller.abort();
+
+function showRetry(key) {
+  const card = document.createElement("div");
+  card.className = "reply-recovery";
+  const note = document.createElement("p");
+  note.setAttribute("role", "status");
+  note.textContent = replyErrors.get(key) || "This message is waiting for a reply.";
+  const retry = document.createElement("button");
+  retry.className = "reply-action";
+  retry.textContent = "Retry reply";
+  retry.onclick = () => sendUser(threads[key].at(-1).content, true);
+  card.append(note, retry);
+  messagesEl.append(card);
+  messagesEl.scrollTop = messagesEl.scrollHeight;
+}
+function resetSceneReply() {
+  const key = threadKey();
+  pending.get(key)?.controller.abort();
+  pending.delete(key);
+  replyErrors.delete(key);
+}
+function restoreChat() {
+  restoreDraft();
+  messagesEl.replaceChildren();
+  const key = threadKey();
+  const items = threads[key] || [];
+  if (!items.length) addMsg(state.mode === "work" ? "What are we working on? Paste your notes or a draft." : active().greet, "them");
+  for (const item of items) addMsg(item.content, item.role === "user" ? "me" : "them");
+  const turn = pending.get(key);
+  if (turn) messagesEl.append(turn.progress);
+  else if (items.at(-1)?.role === "user") showRetry(key);
+  syncReplyControls();
+}
+
+function renderConversations() {
+  const list = $("conversationList");
+  list.replaceChildren();
+  const query = $("threadSearch").value.trim().toLowerCase();
+  for (const c of characters) {
+    const scenes = SCENES.filter(scene => scene.charId === c.id && threads["chat/" + c.id + "/" + scene.id]?.length);
+    const choices = [{mode:"chat", label:"Personal"}, {mode:"work", label:"Work"}, ...scenes.map(scene => ({mode:"chat", label:scene.name, scene:scene.id}))];
+    for (const choice of choices) {
+      const key = [choice.mode, c.id, choice.scene || ""].join("/");
+      const items = threads[key] || [];
+      // Offer a fresh chat for each character in the selected mode, plus every saved conversation.
+      if (!items.length && choice.mode !== state.mode) continue;
+      const name = c.name + " · " + choice.label;
+      if (!name.toLowerCase().includes(query)) continue;
+      const row = document.createElement("button");
+      row.className = "thread-row";
+      row.setAttribute("aria-current", String(key === threadKey()));
+      const avatar = document.createElement("span");
+      avatar.className = "avatar";
+      avatar.style.background = c.color;
+      avatar.setAttribute("aria-hidden", "true");
+      avatar.textContent = initials(c.name);
+      const body = document.createElement("span");
+      const title = document.createElement("strong");
+      title.textContent = name;
+      const preview = document.createElement("small");
+      preview.textContent = items.at(-1)?.content || c.role;
+      body.append(title, preview);
+      row.append(avatar, body);
+      row.onclick = () => {
+        $("conversationPicker").close();
+        if (key === threadKey()) return;
+        state.activeId = c.id;
+        setMode(choice.mode, choice.scene);
+        renderBar();
+        renderChars();
+      };
+      list.append(row);
+    }
+  }
+  if (!list.childElementCount) list.textContent = "No matching conversations.";
+}
+$("openConversations").onclick = () => {
+  $("threadSearch").value = "";
+  renderConversations();
+  $("conversationPicker").showModal();
+};
+$("conversationPicker").onkeydown = event => {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    $("conversationPicker").close();
+  }
+};
+$("conversationPicker").onclose = () => $("openConversations").focus();
+$("threadSearch").oninput = renderConversations;
 async function post(path, data) {
   const response = await fetch("/api/" + path, {
     method: "POST", headers: {"Content-Type":"application/json"},
@@ -64,9 +174,9 @@ async function post(path, data) {
   if (!response.ok) throw Error((await response.text()).slice(0, 160));
   return response.json();
 }
-async function streamReply(data, onText) {
+async function streamReply(data, onText, signal) {
   const response = await fetch("/api/chat", {method:"POST", headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({...data, stream:true})});
+    signal, body:JSON.stringify({...data, stream:true})});
   if (!response.ok) throw Error((await response.text()).slice(0,160));
   // The previous gateway can still serve the page during an upgrade.
   if (response.headers.get("content-type")?.includes("application/json")) return (await response.json()).reply;
@@ -87,42 +197,67 @@ async function streamReply(data, onText) {
     }
   } finally { reader.releaseLock(); }
 }
-async function sendUser(value) {
+function saveChat() {
+  try { localStorage.setItem("haru.threads", JSON.stringify(threads)); }
+  catch { toast("Phone storage is full or unavailable. Recent changes are only saved in this tab."); }
+}
+async function sendUser(value, retry = false) {
   const text = value.trim().slice(0, 6000);
   const key = threadKey();
   if (!text) return;
-  if (pending.has(key)) return toast("Wait for the current reply.");
+  if (pending.has(key)) return toast("Wait for the current reply or press Stop reply.");
   const items = threads[key] ||= [];
-  const message = {role:"user", content:text};
   const scene = SCENES.find(s => s.id === state.scene);
   const persona = [identity.owner && "You are talking to " + identity.owner, active().name, active().role, active().trait, scene?.open,
     state.storyTurn && "Co-write a story one line at a time."].filter(Boolean).join(". ");
-  addMsg(text, "me");
-  inputEl.value = "";
+  messagesEl.querySelector(".reply-recovery")?.remove();
+  replyErrors.delete(key);
+  if (!retry) {
+    items.push({role:"user", content:text});
+    if (items.length > 160) items.shift();
+    saveChat();
+    addMsg(text, "me");
+    if (inputEl.value.trim() === text) {
+      inputEl.value = "";
+      inputEl.dispatchEvent(new Event("input"));
+    }
+  }
   const progress = document.createElement("div");
   progress.className = "typing";
   progress.textContent = active().name + " is replying…";
   messagesEl.append(progress);
-  pending.set(key, {text, progress});
-  drawAgent();
+  const controller = new AbortController();
+  const turn = {progress, controller};
+  pending.set(key, turn);
+  syncReplyControls();
   messagesEl.scrollTop = messagesEl.scrollHeight;
   try {
     const reply = state.mode === "chat" && state.quizStep >= 0 ? funReply(text) :
-      await streamReply({mode:state.mode, persona, brief:state.mode === "work" ? $("briefText").value : "", messages:[...items.slice(-15), message]}, partial => {
+      await streamReply({mode:state.mode, persona, brief:state.mode === "work" ? $("briefText").value : "", messages:items.slice(-16)}, partial => {
         const bottom = messagesEl.scrollHeight - messagesEl.scrollTop - messagesEl.clientHeight < 64;
         progress.className = "msg them";
         progress.textContent = partial;
-        if (bottom) messagesEl.scrollTop = messagesEl.scrollHeight;
-      });
-    items.push(message, {role:"assistant", content:reply});
-    if (items.length > 160) items.splice(0, items.length - 160);
+        if (key === threadKey() && bottom) messagesEl.scrollTop = messagesEl.scrollHeight;
+      }, controller.signal);
+    if (pending.get(key) !== turn || controller.signal.aborted) return;
+    if (!reply?.trim()) throw Error("The model returned an empty reply.");
+    items.push({role:"assistant", content:reply});
+    if (items.length > 160) items.shift();
+    saveChat();
     if (key === threadKey()) addMsg(reply, "them", !live && !document.hidden && $("view-chat").classList.contains("on") && !$("veil").classList.contains("on"));
-    localStorage.setItem("haru.threads", JSON.stringify(threads));
   } catch (error) {
-    pending.delete(key);
-    if (key === threadKey()) { restoreChat(); if (!inputEl.value) inputEl.value = text; }
-    toast(error.message);
-  } finally { pending.delete(key); progress.remove(); drawAgent(); }
+    if (pending.get(key) === turn) {
+      replyErrors.set(key, controller.signal.aborted ? "Reply stopped." :
+        error instanceof TypeError ? "Lost contact with the PC. Check the connection and retry." : error.message);
+    }
+  } finally {
+    progress.remove();
+    if (pending.get(key) === turn) {
+      pending.delete(key);
+      syncReplyControls();
+      if (key === threadKey() && items.at(-1)?.role === "user") showRetry(key);
+    }
+  }
 }
 
 let live = null;

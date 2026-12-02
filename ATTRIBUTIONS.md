@@ -57,6 +57,8 @@ similar idea for a borrowed implementation.
   read-aloud. Not used: read-aloud in this app is the phone's own
   text-to-speech, not a model voice (see README, Known limits).
 
+The [conversation design](docs/CONVERSATION-DESIGN.md) compares SillyTavern, Open WebUI and Moshi. It links to their implementations. The conversation picker and recovery logic were written for Haku Chat.
+
 ## Mascot and icon artwork
 
 - `media/agent-face.svg` and `media/agent-mouth.svg`: original drawings
