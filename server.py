@@ -220,7 +220,9 @@ async def chat(request):
     for item in reversed(data["messages"][-16:]):
         if not isinstance(item, dict) or item.get("role") not in ("user", "assistant"):
             continue
-        content = str(item["content"])[:6000]
+        if not isinstance(item.get("content"), str) or not item["content"].strip():
+            raise web.HTTPBadRequest(text="Each message needs text.")
+        content = item["content"][:6000]
         if history and len(content) > budget:
             break
         content = content[:budget]
@@ -243,7 +245,12 @@ async def chat(request):
                 delivered = False
                 async for line in response.content:
                     event = json.loads(line)
-                    delta = event.get("message", {}).get("content", "")
+                    if not isinstance(event, dict) or event.get("error"):
+                        raise ValueError("Generation failed")
+                    message = event.get("message", {})
+                    if not isinstance(message, dict) or not isinstance(message.get("content", ""), str):
+                        raise ValueError("Invalid reply")
+                    delta = message.get("content", "")
                     if delta:
                         delivered |= bool(delta.strip())
                         await output.write((json.dumps({"text":delta}) + "\n").encode())
@@ -254,7 +261,7 @@ async def chat(request):
             reply = (await response.json())["message"]["content"].strip()
             if not reply:
                 raise ValueError()
-    except (ClientError, TimeoutError, ValueError, KeyError):
+    except (ClientError, ConnectionResetError, TimeoutError, ValueError, KeyError):
         if output is not None and output.prepared:
             try:
                 await output.write(b'{"error":"Reply interrupted. Please retry."}\n')
@@ -535,7 +542,8 @@ async def debrief(request):
 async def asset(request):
     name = request.path.strip("/") or "index.html"
     if name not in {"index.html", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
-                    "media/agent-face.svg", "media/agent-mouth.svg", "media/icon.svg"}:
+                    "media/agent-face.svg", "media/agent-mouth.svg", "media/icon.svg",
+                    "media/icon-192.png", "media/icon-512.png"}:
         raise web.HTTPNotFound()
     return web.FileResponse(ROOT / name)
 
@@ -562,4 +570,5 @@ if __name__ == "__main__":
     # Lets the start scripts restart this gateway without touching any other program.
     (ROOT / ".haru").mkdir(exist_ok=True)
     (ROOT / ".haru" / "app.pid").write_text(str(os.getpid()))
-    web.run_app(app, host="127.0.0.1", port=PORT, access_log=None)
+    # Closing a phone request also closes its upstream Ollama stream, even before the first token.
+    web.run_app(app, host="127.0.0.1", port=PORT, access_log=None, handler_cancellation=True)

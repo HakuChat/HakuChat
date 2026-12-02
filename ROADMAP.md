@@ -11,9 +11,11 @@ Ideas, roughly in order of how much they'd help. None of them is promised. Open 
 
 ## App
 
+The [conversation design](docs/CONVERSATION-DESIGN.md) covers the searchable conversation picker, reply recovery and the proposed captions-first call screen.
+
 - **Backup and restore — done in this branch.** [docs/BACKUP.md](docs/BACKUP.md) (dated JSON export of chats, characters and settings; import with validation, automatic rollback via a snapshot kept in the browser).
 - **Health page — done in this branch.** [docs/SETUP-CHECKLIST.md](docs/SETUP-CHECKLIST.md) plus `GET /api/health` and a Settings checklist that reads it (Ollama / Haru / Whisper, red/amber/green).
-- **Install as an app (PWA) — shell in this branch.** `manifest.json` + `sw.js` (app shell only), `media/icon.svg`, registration from `app.js`, and gateway allowlist entries are in; shell files are exempt from the gateway's `no-store` header so the service worker can cache them. Still to land: PNG icons (`media/icon-192.png`, `media/icon-512.png`) generated from the SVG on a PC — Chrome needs them before install works.
+- **Install as an app (PWA).** The shell and both PNG icons now ship. Verify installation and updates on physical iOS and Android devices.
 - **Background-safe rings.** Scheduled calls that still ring when the page isn't in front (a PWA with notifications). The PWA shell above is the first step; notifications are still open.
 - **Read the answer aloud in Haru's voice.** "Read answer aloud" currently uses the phone's text-to-speech, not Haru — it sounds like the phone reading, not the character speaking. Route the answer back through Haru, or keep the honest label.
 - **Verify the text-model warm-up.** `/api/warm` sends Ollama an empty message list; whether Ollama accepts it (or 400s and the first chat pays the cold-load cost anyway) hasn't been confirmed live. Curl it and fix the warm-up if it fails.

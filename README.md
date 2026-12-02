@@ -14,7 +14,7 @@ Nothing goes to a cloud service. Your phone shows the screens and sends micropho
 
 | Tab | What it's for |
 | --- | --- |
-| **Chat** | Text with a character (friend, coach, interviewer, your own creation). Replies stream in word by word. A **Work** mode uses a project brief you paste in, kept separate from casual chat. A small robot mascot reacts while it thinks. Replies can be read aloud using your phone's own voice — not Haru's voice (see Known limits). |
+| **Chat** | Text with a character (friend, coach, interviewer, your own creation). Open **Conversations** to switch people or resume a scene. Replies stream in word by word. Stop a reply or retry an interrupted one, even after reopening the app. A **Work** mode uses a project brief you paste in, kept separate from casual chat. A small robot mascot reacts while it thinks. Replies can be read aloud using your phone's own voice — not Haru's voice (see Known limits). |
 | **Call** | **Live call:** talk to a character by voice through Haru, up to ten minutes per call. **Ring me later:** schedule an incoming call ("Mum" in 30 seconds, handy for escaping a meeting); your mic turns on only if you answer. **Interview practice:** a character interviews you for a job you describe, writes down your answers (optional, in memory only), then gives written feedback. **Pretend dialler:** type any number and it reaches your character. |
 | **Fun** | Role-play scenes, a quiz, a story you write together, a gentle roast, a hype-up, an excuse generator, and a privacy "veil" that turns the screen into a dull shopping list in one tap. |
 | **Settings** | App name, what characters call you, mascot name, which character runs interviews, and a full character editor (name, role, personality, first line, device voice, colour). **Backup & restore** (new in this branch — spec in [docs/BACKUP.md](docs/BACKUP.md)): export chats, characters and settings to a dated JSON file from Settings, and import one back with validation and automatic rollback. |
@@ -101,24 +101,7 @@ Haku Chat is installable on your phone's home screen (a PWA). Open it in
 the phone browser, then **Add to Home Screen** (Android) or **Share →
 Add to Home Screen** (iPhone). It opens full-screen, like a normal app.
 
-What ships in this branch: `manifest.json` and `sw.js` (app-shell
-service worker, cache name `haku-chat-v1` — bump it on any release that
-changes a shell file), plus the icon source `media/icon.svg`. Two pieces
-are still landing, so install works once they do:
-
-- The service worker has to be registered from `app.js` and the two
-  files added to the gateway's allowlist in `server.py` — wiring in
-  progress on this branch.
-- The 192 and 512 PNG icons (`media/icon-192.png`, `media/icon-512.png`)
-  have to be generated from `media/icon.svg` on a PC. No placeholder
-  PNGs were committed; until they exist, install may fall back to the
-  SVG icon or may not be offered at all, depending on the phone.
-
-One thing to verify on the phone: the gateway sets `Cache-Control:
-no-store` on every response, and that may stop the service worker
-caching the shell. If the app doesn't install or keeps serving an old
-version after an update, the shell files need exempting from `no-store`
-in `server.py` — that is a gateway change, not a phone problem.
+The service worker caches the app shell and the 192 px and 512 px home-screen icons generated from the original mascot icon. After one successful online visit, the shell and saved chats can open offline. New replies and calls need a connection to your PC.
 
 ## Settings (environment variables)
 

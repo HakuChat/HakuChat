@@ -3,7 +3,9 @@
 Run with the project's Python:  .venv\\Scripts\\python.exe -m unittest tests.test_gateway -v
 Needs no GPU, Ollama or Whisper: a fake Ollama records what the gateway would send.
 """
+import asyncio
 import importlib
+import json
 from pathlib import Path
 import sys
 import unittest
@@ -24,9 +26,13 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
         global server
         server = importlib.reload(server)  # a fresh app for every test
         self.sent = []
+        self.stream_body = b'{"message":{"content":"Hello."},"done":true}\n'
 
         async def fake_chat(request):
-            self.sent.append(await request.json())
+            body = await request.json()
+            self.sent.append(body)
+            if body.get("stream"):
+                return web.Response(body=self.stream_body, content_type="application/x-ndjson")
             return web.json_response({"message": {"content": "Hello."}, "done_reason": "load"})
 
         async def fake_version(request):
@@ -65,7 +71,7 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
 
     async def test_only_allowlisted_files_are_served(self):
         for path in ("/", "/index.html", "/app.js", "/capture.js", "/manifest.json", "/sw.js",
-                     "/media/agent-face.svg"):
+                     "/media/agent-face.svg", "/media/icon-192.png", "/media/icon-512.png"):
             self.assertEqual(await self.status("GET", path), 200, path)
         for path in ("/server.py", "/README.md", "/tests/test_gateway.py", "/%2e%2e/server.py", "/.git/config"):
             self.assertEqual(await self.status("GET", path), 404, path)
@@ -263,6 +269,50 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(statuses[:30], [200] * 30)
         self.assertEqual(statuses[30], 429)
         self.assertEqual(retry_after, "60")
+
+    async def test_stream_requires_a_completed_nonempty_reply(self):
+        body = {"mode": "chat", "stream": True, "messages": [{"role": "user", "content": "Hello"}]}
+        for wire, terminal in [
+            (self.stream_body, {"done": True}),
+            (b'{"message":{"content":"Half"}}\n', "error"),
+            (b'{"error":"model stopped"}\n', "error"),
+            (b'{"message":null}\n', "error"),
+            (b'{"message":{"content":" "},"done":true}\n', "error"),
+        ]:
+            with self.subTest(wire=wire):
+                self.stream_body = wire
+                async with self.client.post("/api/chat", headers=JSON, json=body) as response:
+                    self.assertEqual(response.content_type, "application/x-ndjson")
+                    events = [json.loads(line) for line in (await response.text()).splitlines()]
+                if terminal == "error":
+                    self.assertIn("error", events[-1])
+                    self.assertFalse(any(e.get("done") for e in events))
+                else:
+                    self.assertEqual(events, [{"text": "Hello."}, terminal])
+
+    async def test_stop_before_first_token_closes_the_model_request(self):
+        started, stopped = asyncio.Event(), asyncio.Event()
+
+        async def slow_chat(request):
+            await request.read()
+            started.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+
+        fake = web.Application()
+        fake.router.add_post("/api/chat", slow_chat)
+        async with TestClient(TestServer(fake)) as engine:
+            server.OLLAMA_URL = str(engine.make_url("")).rstrip("/")
+            body = {"mode": "chat", "stream": True, "messages": [{"role": "user", "content": "Hi"}]}
+            request = asyncio.create_task(self.client.post("/api/chat", headers=JSON, json=body))
+            try:
+                await asyncio.wait_for(started.wait(), 3)
+            finally:
+                request.cancel()
+                await asyncio.gather(request, return_exceptions=True)
+            await asyncio.wait_for(stopped.wait(), 3)
 
     async def test_short_history_is_sent_whole(self):
         history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}, {"role": "user", "content": "how are you?"}]

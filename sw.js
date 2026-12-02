@@ -11,7 +11,7 @@
 // Network first: the phone always gets the PC's current files when the PC
 // answers, and the cached copy is only an offline fallback. So a new release
 // never needs a manual cache bump to reach the phone.
-const CACHE = "haku-chat-v1";
+const CACHE = "haku-chat-v2";
 
 // The whole app shell. Keep this list in step with server.py asset() —
 // a file the gateway won't serve can't be cached, and a file cached here
@@ -24,7 +24,10 @@ const SHELL = [
   "/mascot.js",
   "/manifest.json",
   "/media/agent-face.svg",
-  "/media/agent-mouth.svg"
+  "/media/agent-mouth.svg",
+  "/media/icon.svg",
+  "/media/icon-192.png",
+  "/media/icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
@@ -36,7 +39,7 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => key.startsWith("haku-chat-") && key !== CACHE).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
