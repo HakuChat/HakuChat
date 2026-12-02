@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 import json
 import os
 import sys
@@ -81,7 +82,7 @@ async def guard(request, handler):
     # use, but "no-cache" makes the phone check for a newer copy every time
     # (a cheap 304 when nothing changed), so a fix on the PC reaches the phone
     # on the next load instead of up to an hour later.
-    if request.path in {"/", "/index.html", "/app.js", "/capture.js", "/mascot.js",
+    if request.path in {"/", "/index.html", "/studio.css", "/studio.js", "/app.js", "/capture.js", "/mascot.js",
                         "/manifest.json", "/sw.js"} or request.path.startswith("/media/"):
         response.headers["Cache-Control"] = "no-cache"
     else:
@@ -462,6 +463,9 @@ async def dialogue(request):
                     await dest.send_str(msg.data)
                 elif msg.type == WSMsgType.BINARY:
                     await dest.send_bytes(msg.data)
+                    if from_phone:  # how much of the phone's audio the noise/echo guard let through
+                        heard[0] += 1
+                        heard[1] += msg.data.count(0) != len(msg.data)
                     if from_phone and segmenter is not None and not transcript_finished:
                         answer = segmenter.feed(msg.data)
                         if answer:
@@ -471,6 +475,8 @@ async def dialogue(request):
                 else:
                     break
 
+        heard = [0, 0]  # phone audio chunks: all, and those with sound (the rest were silenced on the phone)
+        started = time.monotonic()
         tasks = [asyncio.create_task(relay(phone, upstream, True)), asyncio.create_task(relay(upstream, phone, False))]
         try:
             # Haru ends calls at 600 s itself; this backstop holds even if a future engine does not.
@@ -480,6 +486,10 @@ async def dialogue(request):
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await phone.close()
+            if heard[0]:
+                print(f"[call] {time.monotonic() - started:.0f} s; Haru heard the phone in {100 * heard[1] / heard[0]:.0f}% "
+                      f"of {heard[0]} audio chunks (the rest were silenced by the noise and echo guard)",
+                      file=sys.stderr, flush=True)
         return phone
 
 
@@ -539,11 +549,36 @@ async def debrief(request):
     return web.json_response({"debrief": text})
 
 
+# Optional local add-on, kept outside this repo: a folder (HARU_ADDONS_DIR) with addon.py, whose
+# setup(app, gateway) may add routes, and addon.js, which the page loads. Nothing loads when unset.
+ADDONS_DIR = os.getenv("HARU_ADDONS_DIR", "")
+ADDON_JS = None
+
+
+def load_addon(app):
+    global ADDON_JS
+    if not ADDONS_DIR:
+        return
+    folder = Path(ADDONS_DIR)
+    if (folder / "addon.py").is_file():
+        spec = importlib.util.spec_from_file_location("haku_local_addon", folder / "addon.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.setup(app, sys.modules[__name__])
+    ADDON_JS = folder / "addon.js" if (folder / "addon.js").is_file() else None
+
+
+async def addons(request):
+    return web.json_response({"scripts": ["/addon.js"] if ADDON_JS else []})
+
+
 async def asset(request):
     name = request.path.strip("/") or "index.html"
-    if name not in {"index.html", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
+    if name == "addon.js" and ADDON_JS:
+        return web.FileResponse(ADDON_JS)
+    if name not in {"index.html", "studio.css", "studio.js", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
                     "media/agent-face.svg", "media/agent-mouth.svg", "media/icon.svg",
-                    "media/icon-192.png", "media/icon-512.png"}:
+                    "media/icon-192.png", "media/icon-512.png", "media/haku-still.webp", "media/haku-wave.mp4"}:
         raise web.HTTPNotFound()
     return web.FileResponse(ROOT / name)
 
@@ -558,8 +593,9 @@ app = web.Application(middlewares=[guard], client_max_size=128*1024)
 app["warm_after"] = [0]
 app.cleanup_ctx.append(client)
 app.add_routes([web.post("/api/chat", chat), web.post("/api/question-audio", question_audio), web.post("/api/warm", warm_chat), web.post("/api/debrief", debrief),
-                web.get("/api/health", health),
-                web.get("/v1/dialogue", dialogue), web.get("/{asset:.*}", asset)])
+                web.get("/api/health", health), web.get("/api/addons", addons), web.get("/v1/dialogue", dialogue)])
+load_addon(app)  # before the catch-all file route, so add-on routes are reachable
+app.router.add_get("/{asset:.*}", asset)
 if __name__ == "__main__":
     if not PHONE:
         print("No phone address set: only this PC can open the app. See README step 4.", file=sys.stderr, flush=True)

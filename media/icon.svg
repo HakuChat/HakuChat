@@ -1,24 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <!-- Haku Chat app icon: original drawing, CC0. A simple robot head on a
-       dark tile, in the same palette as the mascot (media/agent-face.svg).
-       Source for the 192/512 PNGs in the manifest — generate them from this
-       file on a PC (see CONTRIBUTING.md). Do not invent PNGs. -->
-  <defs>
-    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#f3f7f6"/><stop offset="1" stop-color="#b9c6c3"/>
-    </linearGradient>
-  </defs>
-  <rect width="512" height="512" rx="112" fill="#0b1716"/>
-  <line x1="256" y1="108" x2="256" y2="72" stroke="#b9c6c3" stroke-width="14" stroke-linecap="round"/>
-  <circle cx="256" cy="58" r="18" fill="#5eead4"/>
-  <rect x="116" y="108" width="280" height="272" rx="96" fill="url(#shell)"/>
-  <rect x="148" y="152" width="216" height="176" rx="68" fill="#0f2422"/>
-  <ellipse cx="212" cy="222" rx="24" ry="28" fill="#5eead4"/>
-  <ellipse cx="300" cy="222" rx="24" ry="28" fill="#5eead4"/>
-  <circle cx="220" cy="212" r="8" fill="#ecfffb"/>
-  <circle cx="308" cy="212" r="8" fill="#ecfffb"/>
-  <path d="M228 282 Q256 296 284 282" fill="none" stroke="#5eead4" stroke-width="10" stroke-linecap="round"/>
-  <rect x="88" y="212" width="30" height="72" rx="15" fill="#b9c6c3"/>
-  <rect x="394" y="212" width="30" height="72" rx="15" fill="#b9c6c3"/>
-  <rect x="196" y="412" width="120" height="28" rx="14" fill="#1d4b45"/>
+  <rect width="512" height="512" rx="112" fill="#f0f0e9"/>
+  <g fill="#263c30">
+    <rect x="105" y="178" width="148" height="230" rx="72" transform="rotate(29 179 293)"/>
+    <rect x="232" y="121" width="148" height="230" rx="72" transform="rotate(29 306 236)"/>
+  </g>
+  <circle cx="331" cy="365" r="49" fill="#d4774e"/>
 </svg>

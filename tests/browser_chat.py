@@ -40,7 +40,7 @@ async def main():
         server.PORT = gateway.port
         browser = await pw.chromium.launch(executable_path=sys.argv[1] if len(sys.argv) > 1 else None)
         try:
-            context = await browser.new_context(viewport={"width": 375, "height": 740}, color_scheme="light")
+            context = await browser.new_context(viewport={"width": 375, "height": 740}, color_scheme="light", reduced_motion="reduce")
             page = await context.new_page()
             errors = []
             page.on("pageerror", lambda error: errors.append(str(error)))
@@ -53,6 +53,14 @@ async def main():
                 await page.get_by_role("searchbox").fill(name)
                 await page.locator(".thread-row").first.click()
 
+            film = page.locator("#mascotFilm")
+            assert await film.get_attribute("src") is None
+            await page.get_by_role("button", name="Play mascot animation").click()
+            await page.wait_for_function("document.querySelector('video').currentTime > 0.1")
+            await page.get_by_role("button", name="Pause mascot animation").click()
+            await page.reload()
+            await expect(page.get_by_role("button", name="Play mascot animation")).to_be_visible()
+            assert await film.evaluate("(video) => video.paused")
             await message.fill("Remember this question")
             await message.press("Enter")
             await expect(page.locator(".msg.them").last).to_have_text("First")
@@ -101,10 +109,16 @@ async def main():
                 await expect(page.get_by_text("No matching conversations.")).to_be_visible()
                 await page.keyboard.press("Escape")
                 await expect(switcher).to_be_focused()
+            await switcher.click()
+            await page.get_by_role("searchbox").fill("Interrupted in Work")
+            await expect(page.locator(".thread-row")).to_have_count(1)
+            await page.locator(".thread-row").click()
+            await expect(page.locator(".msg.me")).to_have_text("Interrupted in Work")
+            await switch("Alex · Personal")
             await page.evaluate("navigator.serviceWorker.ready")
             shell = await page.evaluate("""async () =>
-                (await (await caches.open('haku-chat-v2')).keys()).map(r => new URL(r.url).pathname)""")
-            assert {"/", "/media/icon-192.png", "/media/icon-512.png"} <= set(shell)
+                (await (await caches.open('haku-chat-v3')).keys()).map(r => new URL(r.url).pathname)""")
+            assert {"/", "/media/icon-192.png", "/media/icon-512.png", "/studio.css", "/studio.js", "/media/haku-still.webp"} <= set(shell)
             assert all(not path.startswith(("/api/", "/v1/")) for path in shell)
             await page.reload()
             await context.set_offline(True)

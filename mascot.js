@@ -21,15 +21,16 @@ function drawAgent() {
     (inCall || $("view-chat").classList.contains("on"));
   const mode = !visible ? "hidden" : inCall ? "call" : utterance ? "read" :
     pending.has(threadKey()) ? "think" : "idle";
+  let parent = $("mascotHome");
+  if (inCall) parent = $("livePanel");
+  else if (!$("profileDialog").open && $("welcome").hidden) parent = $("mascotDock");
+  if (companion.parentElement !== parent) parent.prepend(companion);
   if (mode === agentMode) return;
   agentMode = mode;
-  const parent = inCall ? $("livePanel") : $("view-chat");
-  if (companion.parentElement !== parent) parent.prepend(companion);
+  companion.dataset.mode = mode;
   $("agentState").textContent = {idle:"Ready to chat",think:"Preparing a reply…",read:"Reading aloud",call:"Listening",hidden:""}[mode];
-  // Reading aloud animates the mouth on a loop; in a call it follows Haru's real voice (animateCall).
-  $("mouthPose").classList.toggle("reading", mode === "read");
-  $("mouthPose").style.backgroundPositionX = "";
-  $("mouthPose").hidden = !["call","read"].includes(mode) || reducedMotion.matches;
+  $("voicePulse").hidden = !["call","read","think"].includes(mode) || reducedMotion.matches;
+
 }
 function trackReadAloud(u) {
   u.onstart = u.onresume = () => { utterance = u; drawAgent(); };
@@ -51,7 +52,7 @@ function animateCall(session) {
     for (const value of samples) energy += value * value;
     envelope = Math.max(Math.sqrt(energy / samples.length), envelope * .72);
     const pose = envelope < .009 ? 0 : envelope < .035 ? 1 : envelope < .09 ? 2 : 3;
-    $("mouthPose").style.backgroundPositionX = (pose * 100 / 3) + "%";
+    $("voicePulse").style.setProperty("--level", String(.4 + pose * .28));
     const label = pose ? "Speaking" : "Listening";
     if ($("agentState").textContent !== label) $("agentState").textContent = label;
     session.animation = requestAnimationFrame(tick);

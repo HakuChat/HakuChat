@@ -61,6 +61,8 @@ The [conversation design](docs/CONVERSATION-DESIGN.md) compares SillyTavern, Ope
 
 ## Mascot and icon artwork
 
+- `media/haku-wave.mp4` and `media/haku-still.webp` are original renders made for Haku Chat. The editable scene is in `tools/render_mascot.py` (MIT). The character is built from ellipsoids with a coral shell, cream eyes and a marigold antenna.
+
 - `media/agent-face.svg` and `media/agent-mouth.svg`: original drawings
   for this project, CC0.
 - `media/icon.svg`: original drawing for this project, CC0 — the source

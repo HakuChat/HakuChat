@@ -20,12 +20,13 @@ $("soundBtn").setAttribute("aria-pressed", String(state.sound));
 for (const c of characters) {
   c.callerName ??= defaultCallerNames[c.id] || "";
 }
-const identity = Object.assign({app:"Haku Chat", owner:"", mascot:"Agent", interviewer:"max"}, readSaved("haru.identity", {}));
+const identity = Object.assign({app:"Haku Chat", owner:"", mascot:"Haku", interviewer:"max"}, readSaved("haru.identity", {}));
 function interviewer() { return charById(identity.interviewer); }
 function refreshIdentity() {
   document.title = identity.app;
   $("brandName").textContent = identity.app;
   $("mascotName").textContent = identity.mascot;
+  applyAppearance();
   $("appNameInput").value = identity.app;
   $("ownerInput").value = identity.owner;
   $("mascotInput").value = identity.mascot;
@@ -103,7 +104,9 @@ function restoreChat() {
   messagesEl.replaceChildren();
   const key = threadKey();
   const items = threads[key] || [];
-  if (!items.length) addMsg(state.mode === "work" ? "What are we working on? Paste your notes or a draft." : active().greet, "them");
+  setWelcome(!items.length);
+  $("contextName").textContent = SCENES.find(s => s.id === state.scene)?.name || "Conversation";
+  inputEl.placeholder = "Message " + active().name + "…";
   for (const item of items) addMsg(item.content, item.role === "user" ? "me" : "them");
   const turn = pending.get(key);
   if (turn) messagesEl.append(turn.progress);
@@ -124,24 +127,32 @@ function renderConversations() {
       // Offer a fresh chat for each character in the selected mode, plus every saved conversation.
       if (!items.length && choice.mode !== state.mode) continue;
       const name = c.name + " · " + choice.label;
-      if (!name.toLowerCase().includes(query)) continue;
+      let snippet = items.at(-1)?.content || c.role;
+      if (query && !name.toLowerCase().includes(query)) {
+        const match = items.slice().reverse().find(item => item.content.toLowerCase().includes(query));
+        if (!match) continue;
+        const start = Math.max(0, match.content.toLowerCase().indexOf(query) - 24);
+        snippet = (start ? "…" : "") + match.content.slice(start);
+      }
       const row = document.createElement("button");
       row.className = "thread-row";
       row.setAttribute("aria-current", String(key === threadKey()));
       const avatar = document.createElement("span");
       avatar.className = "avatar";
-      avatar.style.background = c.color;
+      characterBadge(avatar, c);
       avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = initials(c.name);
+
       const body = document.createElement("span");
       const title = document.createElement("strong");
       title.textContent = name;
       const preview = document.createElement("small");
-      preview.textContent = items.at(-1)?.content || c.role;
+      preview.textContent = snippet;
       body.append(title, preview);
       row.append(avatar, body);
       row.onclick = () => {
         $("conversationPicker").close();
+        if (live) hangup();
+        showView("chat");
         if (key === threadKey()) return;
         state.activeId = c.id;
         setMode(choice.mode, choice.scene);
@@ -157,6 +168,7 @@ $("openConversations").onclick = () => {
   $("threadSearch").value = "";
   renderConversations();
   $("conversationPicker").showModal();
+  $("threadSearch").focus();
 };
 $("conversationPicker").onkeydown = event => {
   if (event.key === "Escape") {
@@ -164,7 +176,7 @@ $("conversationPicker").onkeydown = event => {
     $("conversationPicker").close();
   }
 };
-$("conversationPicker").onclose = () => $("openConversations").focus();
+$("conversationPicker").onclose = () => searchButton().focus();
 $("threadSearch").oninput = renderConversations;
 async function post(path, data) {
   const response = await fetch("/api/" + path, {
@@ -273,8 +285,7 @@ function renderLiveWho() {
   $("liveWho").textContent = "You'll talk to " + c.name + (c.role ? ", " + c.role.split("—")[0].trim().toLowerCase() : "") +
     ". Up to ten minutes. Your microphone turns on when you press Call.";
   $("liveBtn").textContent = "Call " + c.name + " now";
-  $("liveAvatar").textContent = initials(c.name);
-  $("liveAvatar").style.background = c.color;
+  characterBadge($("liveAvatar"), c);
 }
 
 function hangup(reason) {
@@ -313,7 +324,7 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
     return toast("Open the Tailscale HTTPS address to use your microphone.");
   }
   const ctx = new AudioContext();
-  const session = live = {ctx, ready:false, received:0, sent:0, overlay:!!opts.overlay, interview:!!opts.interview, transcript:!!opts.transcript, turns:[], name:character.name, characterId:character.id};
+  const session = live = {ctx, ready:false, received:0, sent:0, overlay:!!opts.overlay, realistic:!!opts.realistic, interview:!!opts.interview, transcript:!!opts.transcript, turns:[], name:character.name, characterId:character.id};
   window.speechSynthesis?.cancel();
   utterance = null;
   // Keep the screen on during a call: when it turns off, the phone stops the microphone
@@ -348,21 +359,51 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
     session.timeout = setTimeout(() => { if (session === live) hangup("Haru did not answer in 30 seconds. Check it is running on the PC."); }, 30000);
     socket.onopen = () => socket.send(JSON.stringify({type:"start", sample_rate:ctx.sampleRate,
       name:character.name, persona:(character.trait + (opts.persona ? " " + opts.persona : "")).slice(0, 900),
-      language:"en", seed:42, backchannel:"low", max_seconds:CALL_SECONDS, speak_first:incoming || !!opts.interview, other_name:identity.owner || "friend",
+      language:"en", seed:42, backchannel:callSetting("haruBackchannel"), max_seconds:CALL_SECONDS,
+      eop_bias:Number(callSetting("haruPace")), temperature:Number(callSetting("haruStyle")),
+      ...(callSetting("haruGender") ? {gender:callSetting("haruGender")} : {}), speak_first:incoming || !!opts.interview, other_name:identity.owner || "friend",
       relationship:"You and the caller know each other and are chatting on the phone.",
       situation:"The caller is telling you about their day. You listen, then answer their question in clear English.",
-      ...(incoming ? {situation:"You just phoned the listener and they picked up. Greet them in English and ask how their day is going.", backchannel:"low", seed:42} : {}),
+      ...(incoming ? {situation:"You just phoned the listener and they picked up. Greet them in English and ask how their day is going."} : {}),
       ...(opts.situation ? {situation:opts.situation} : {})}));
     capture.port.onmessage = e => {
       if (!session.ready || session !== live || socket.readyState !== WebSocket.OPEN) return;
       const samples = new Int16Array(e.data);
       let power = 0;
       for (let i=0; i<samples.length; i+=8) power += (samples[i]/32768)**2;
-      $("micLevel").value = Math.min(1, 5*Math.sqrt(power/Math.ceil(samples.length/8)));
+      const rms = Math.sqrt(power/Math.ceil(samples.length/8));
+      $("micLevel").value = Math.min(1, 5*rms);
+      const now = performance.now();
+      // Echo guard: on the speaker the mic also hears Haru. The phone plays sound later than it is
+      // scheduled (its output delay), so the guard waits for that too before opening again.
+      const echo = callSetting("echoGuard");
+      const delay = (ctx.outputLatency || .15) + (ctx.baseLatency || 0);
+      const haruTalking = echo !== "off" && ctx.currentTime < (session.haruLoudUntil || 0) + delay;
+      // Noise gate: the room's own level is measured as the call goes (it follows quiet moments
+      // quickly and loud ones slowly), so the phone's automatic volume boost can't lift hiss over
+      // a fixed bar. Settings → background noise picks how far above the room a voice must be.
+      const setting = MIC_GATES[identity.micGate] ?? MIC_GATES.normal;
+      if (!haruTalking) session.floor = session.floor === undefined ? rms
+        : rms < session.floor ? session.floor * .7 + rms * .3 : session.floor * .995 + rms * .005;
+      const gate = setting && Math.max(setting, (session.floor || 0) * GATE_ABOVE_ROOM);
+      // While Haru talks: the typical echo level of the last few seconds sets the bar to interrupt.
+      let threshold = gate;
+      if (haruTalking) {
+        const echoes = session.echoes ||= [];
+        echoes.push(rms); if (echoes.length > 60) echoes.shift();
+        // The quieter end of recent levels is the echo; a voice talking over Haru sits well above it.
+        const typical = [...echoes].sort((a, b) => a - b)[Math.floor(echoes.length * .3)];
+        threshold = echo === "strict" ? Infinity : Math.max(gate, ECHO_LEVEL, typical * 3);
+      }
+      if (rms >= threshold) session.gateOpenUntil = now + 450;
+      const voice = haruTalking ? rms >= threshold : !gate || now < (session.gateOpenUntil || 0);
+      const heard = session.questionMode ? "Recording your question" : voice ? "Haru hears you"
+        : haruTalking ? "Filtered: Haru talking" : "Filtered: background";
+      if ($("micState").textContent !== heard) $("micState").textContent = heard;
       session.sent += e.data.byteLength / (2 * ctx.sampleRate);
       if (session.sent - session.received > 1.2) return hangup("The connection fell behind, so the call was ended. Try calling again.");
       if (session.questionMode === "record") session.questionChunks.push(e.data);
-      socket.send(session.questionMode ? new ArrayBuffer(e.data.byteLength) : e.data);
+      socket.send(session.questionMode || !voice ? new ArrayBuffer(e.data.byteLength) : e.data);
     };
     let next = 0, rate = 24000;
     socket.onmessage = e => {
@@ -376,6 +417,11 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
           const tick = () => {
             const left = CALL_SECONDS - Math.floor((Date.now() - session.startedAt) / 1000);
             $("liveStatus").textContent = "Haru connected · " + character.name + " · " + fmtLeft(left);
+            if (session.realistic) {
+              const s = Math.floor((Date.now() - session.startedAt) / 1000);
+              $("callStatus").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+              $("callClock").textContent = phoneClock();
+            }
           };
           tick(); session.clock = setInterval(tick, 1000);
         } else if (msg.type === "text") {
@@ -397,7 +443,7 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
             session.timeout = setTimeout(() => {
               if (live !== session) return;
               hangup();
-              if (opts.overlay) { showCaller(character, false); $("overlayLive").append($("livePanel")); }
+              if (opts.overlay) { showCaller(character, false, opts.realistic); if (!opts.realistic) $("overlayLive").append($("livePanel")); }
               startLive(character, incoming, opts, true);
             }, 1200);
             return;
@@ -421,6 +467,10 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
       // Refill a small jitter buffer only on startup or underrun.
       if (next < ctx.currentTime + .005) next = ctx.currentTime + .080;
       player.start(next); next += buffer.duration;
+      let level = 0;
+      for (let i = 0; i < raw.length; i += 8) level += (raw[i] / 32768) ** 2;
+      // Any audible sound from Haru (even quiet speech) counts, plus half a second for room echo.
+      if (Math.sqrt(level / Math.ceil(raw.length / 8)) > .002) session.haruLoudUntil = next + .5;
       session.received += buffer.duration;
     };
     socket.onclose = socket.onerror = () => { if (session === live && !session.finishing) hangup("The call dropped. Check the PC is awake and Haru is running."); };
@@ -514,9 +564,40 @@ $("liveEnd").onclick = () => {
     if (live === s) { s.transcriptWarning = "The last answer may be incomplete."; hangup("Interview ended."); }
   }, 15000);
 };
-$("liveMute").onclick = () => {
+function toggleMute() {
   const track = live?.stream?.getAudioTracks()[0];
-  if (track) { track.enabled = !track.enabled; $("liveMute").textContent = track.enabled ? "Mute mic" : "Unmute mic"; }
+  if (!track) return;
+  track.enabled = !track.enabled;
+  $("liveMute").textContent = track.enabled ? "Mute mic" : "Unmute mic";
+  document.querySelector('#phoneControls [data-pc="mute"]')?.setAttribute("aria-pressed", String(!track.enabled));
+}
+$("liveMute").onclick = toggleMute;
+// The phone screen's other buttons only light up, like a real call screen's would.
+$("phoneControls").onclick = e => {
+  const b = e.target.closest(".pc");
+  if (!b) return;
+  if (b.dataset.pc === "mute") toggleMute();
+  else b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+};
+$("phoneEnd").onclick = () => hangup();
+/* Background-noise gate for calls: RMS of the mic chunk (0..1) below which Haru gets silence. */
+const MIC_GATES = {off:0, light:.008, normal:.015, strong:.03};
+const ECHO_LEVEL = .08;  // while Haru talks on the speaker, the mic must beat this to get through
+const GATE_ABOVE_ROOM = 3;  // a voice must be this many times the room's measured level
+/* Call settings (Call tab): echo guard plus speech.cpp's per-call Haru options. */
+const CALL_DEFAULTS = {echoGuard:"normal", haruBackchannel:"low", haruPace:"0", haruStyle:"0.7", haruGender:""};
+function callSetting(key) { return identity.call?.[key] ?? CALL_DEFAULTS[key]; }
+for (const key of Object.keys(CALL_DEFAULTS)) {
+  $(key).value = callSetting(key);
+  $(key).onchange = () => {
+    identity.call = {...identity.call, [key]: $(key).value};
+    localStorage.setItem("haru.identity", JSON.stringify(identity));
+  };
+}
+$("micGate").value = MIC_GATES[identity.micGate] === undefined ? "normal" : identity.micGate;
+$("micGate").onchange = () => {
+  identity.micGate = $("micGate").value;
+  localStorage.setItem("haru.identity", JSON.stringify(identity));
 };
 
 /* ---------- Interview rehearsal (stages 3 and 4) ---------- */
@@ -622,7 +703,10 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) leave
 document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => hangup()));
 // Keep the "Call now" line in step with the chosen character.
 const _showView = showView;
-showView = function (name) { _showView(name); document.body.dataset.view = name; if (name === "call") renderLiveWho(); drawAgent(); };
+showView = function (name) { _showView(name); document.body.dataset.view = name;
+  $("pageName").textContent = {call:"Calls",fun:"Activities",people:"Settings"}[name] || "";
+  syncFilm();
+  if (name === "call") renderLiveWho(); drawAgent(); };
 document.addEventListener("visibilitychange", drawAgent);
 new MutationObserver(drawAgent).observe($("veil"),{attributes:true,attributeFilter:["class"]});
 renderBar(); renderChars(); syncCallerSel(); setStyle("ios"); refreshChips(); renderDial(); restoreChat(); refreshIdentity();
@@ -709,3 +793,8 @@ $("healthBtn").onclick = async () => {
   meta.textContent = "Text model: " + (health.textModel || "?") + " · Voice model: " + (health.voiceModel || "?") + " · Gateway up " + Math.round(health.uptimeSeconds || 0) + "s.";
   list.append(meta);
 };
+
+/* Local add-on: if the PC has one (HARU_ADDONS_DIR, never in this repo), load its script. */
+fetch("/api/addons").then(r => r.ok ? r.json() : {}).then(({scripts = []}) => {
+  for (const src of scripts) document.body.append(Object.assign(document.createElement("script"), {src}));
+}).catch(() => {});
