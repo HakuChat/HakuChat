@@ -463,6 +463,9 @@ async def dialogue(request):
                     await dest.send_str(msg.data)
                 elif msg.type == WSMsgType.BINARY:
                     await dest.send_bytes(msg.data)
+                    if from_phone:  # how much of the phone's audio the noise/echo guard let through
+                        heard[0] += 1
+                        heard[1] += msg.data.count(0) != len(msg.data)
                     if from_phone and segmenter is not None and not transcript_finished:
                         answer = segmenter.feed(msg.data)
                         if answer:
@@ -472,6 +475,8 @@ async def dialogue(request):
                 else:
                     break
 
+        heard = [0, 0]  # phone audio chunks: all, and those with sound (the rest were silenced on the phone)
+        started = time.monotonic()
         tasks = [asyncio.create_task(relay(phone, upstream, True)), asyncio.create_task(relay(upstream, phone, False))]
         try:
             # Haru ends calls at 600 s itself; this backstop holds even if a future engine does not.
@@ -481,6 +486,10 @@ async def dialogue(request):
                 task.cancel()
             await asyncio.gather(*tasks, return_exceptions=True)
             await phone.close()
+            if heard[0]:
+                print(f"[call] {time.monotonic() - started:.0f} s; Haru heard the phone in {100 * heard[1] / heard[0]:.0f}% "
+                      f"of {heard[0]} audio chunks (the rest were silenced by the noise and echo guard)",
+                      file=sys.stderr, flush=True)
         return phone
 
 
