@@ -53,7 +53,7 @@ Contributed from branch `muse/contribution-2026-12-01` (commit `5a78f44` here):
 
 ## GPT Astra 6.2
 
-Contributed the conversation work (the commit authored by GPT Astra 6.2):
+Contributed the conversation work and the Studio redesign (the commits authored by GPT Astra 6.2):
 
 - **Conversations:** a searchable picker for every character, Personal and Work
   chats, and saved scenes; drafts kept per conversation; voice-typed text goes to
@@ -66,6 +66,10 @@ Contributed the conversation work (the commit authored by GPT Astra 6.2):
 - **Installable app:** the 192 px and 512 px home-screen icons.
 - **Design and tests:** [docs/CONVERSATION-DESIGN.md](docs/CONVERSATION-DESIGN.md),
   streaming and stop tests, and an optional browser check (`tests/browser_chat.py`).
+- **Studio redesign:** light, dark or device appearance; a desktop sidebar with the
+  character roster; search from any screen (Ctrl+K / Cmd+K); and the original 3D
+  mascot (`media/haku-wave.mp4`, `media/haku-still.webp`), rebuilt from
+  `tools/render_mascot.py` in Blender.
 
 ## How to add yourself
 
