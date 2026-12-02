@@ -359,10 +359,12 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
     session.timeout = setTimeout(() => { if (session === live) hangup("Haru did not answer in 30 seconds. Check it is running on the PC."); }, 30000);
     socket.onopen = () => socket.send(JSON.stringify({type:"start", sample_rate:ctx.sampleRate,
       name:character.name, persona:(character.trait + (opts.persona ? " " + opts.persona : "")).slice(0, 900),
-      language:"en", seed:42, backchannel:"low", max_seconds:CALL_SECONDS, speak_first:incoming || !!opts.interview, other_name:identity.owner || "friend",
+      language:"en", seed:42, backchannel:callSetting("haruBackchannel"), max_seconds:CALL_SECONDS,
+      eop_bias:Number(callSetting("haruPace")), temperature:Number(callSetting("haruStyle")),
+      ...(callSetting("haruGender") ? {gender:callSetting("haruGender")} : {}), speak_first:incoming || !!opts.interview, other_name:identity.owner || "friend",
       relationship:"You and the caller know each other and are chatting on the phone.",
       situation:"The caller is telling you about their day. You listen, then answer their question in clear English.",
-      ...(incoming ? {situation:"You just phoned the listener and they picked up. Greet them in English and ask how their day is going.", backchannel:"low", seed:42} : {}),
+      ...(incoming ? {situation:"You just phoned the listener and they picked up. Greet them in English and ask how their day is going."} : {}),
       ...(opts.situation ? {situation:opts.situation} : {})}));
     capture.port.onmessage = e => {
       if (!session.ready || session !== live || socket.readyState !== WebSocket.OPEN) return;
@@ -374,8 +376,13 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
       // Noise gate: Haru hears silence until the voice is louder than the room, and for
       // 0.45 s after it drops, so the ends of words aren't clipped. Settings → background noise.
       const gate = MIC_GATES[identity.micGate] ?? MIC_GATES.normal, now = performance.now();
-      if (rms >= gate) session.gateOpenUntil = now + 450;
-      const voice = !gate || now < (session.gateOpenUntil || 0);
+      // Echo guard: on the speaker the mic also hears Haru. While Haru is audibly talking,
+      // only a voice clearly louder than its echo gets through (or nothing, with "strict").
+      const echo = callSetting("echoGuard");
+      const haruTalking = echo !== "off" && ctx.currentTime < (session.haruLoudUntil || 0);
+      const threshold = !haruTalking ? gate : echo === "strict" ? Infinity : Math.max(gate, ECHO_LEVEL);
+      if (rms >= threshold) session.gateOpenUntil = now + 450;
+      const voice = haruTalking ? rms >= threshold : !gate || now < (session.gateOpenUntil || 0);
       session.sent += e.data.byteLength / (2 * ctx.sampleRate);
       if (session.sent - session.received > 1.2) return hangup("The connection fell behind, so the call was ended. Try calling again.");
       if (session.questionMode === "record") session.questionChunks.push(e.data);
@@ -443,6 +450,9 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
       // Refill a small jitter buffer only on startup or underrun.
       if (next < ctx.currentTime + .005) next = ctx.currentTime + .080;
       player.start(next); next += buffer.duration;
+      let level = 0;
+      for (let i = 0; i < raw.length; i += 8) level += (raw[i] / 32768) ** 2;
+      if (Math.sqrt(level / Math.ceil(raw.length / 8)) > .01) session.haruLoudUntil = next + .3;
       session.received += buffer.duration;
     };
     socket.onclose = socket.onerror = () => { if (session === live && !session.finishing) hangup("The call dropped. Check the PC is awake and Haru is running."); };
@@ -554,6 +564,17 @@ $("phoneControls").onclick = e => {
 $("phoneEnd").onclick = () => hangup();
 /* Background-noise gate for calls: RMS of the mic chunk (0..1) below which Haru gets silence. */
 const MIC_GATES = {off:0, light:.008, normal:.015, strong:.03};
+const ECHO_LEVEL = .08;  // while Haru talks on the speaker, the mic must beat this to get through
+/* Call settings (Call tab): echo guard plus speech.cpp's per-call Haru options. */
+const CALL_DEFAULTS = {echoGuard:"normal", haruBackchannel:"low", haruPace:"0", haruStyle:"0.7", haruGender:""};
+function callSetting(key) { return identity.call?.[key] ?? CALL_DEFAULTS[key]; }
+for (const key of Object.keys(CALL_DEFAULTS)) {
+  $(key).value = callSetting(key);
+  $(key).onchange = () => {
+    identity.call = {...identity.call, [key]: $(key).value};
+    localStorage.setItem("haru.identity", JSON.stringify(identity));
+  };
+}
 $("micGate").value = MIC_GATES[identity.micGate] === undefined ? "normal" : identity.micGate;
 $("micGate").onchange = () => {
   identity.micGate = $("micGate").value;
