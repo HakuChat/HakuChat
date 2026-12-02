@@ -81,9 +81,10 @@ Tell the user plainly what you couldn't test, usually the phone itself: speaker 
 | `manifest.json`, `sw.js` | PWA shell: manifest plus a service worker that precaches only the app shell (never `/api/*`, `/v1/*` or audio). Bump the `CACHE` name in `sw.js` on any release that changes a shell file. PNG icons (`media/icon-192.png`, `media/icon-512.png`) are generated from `media/icon.svg` on a PC — don't invent them. |
 | `docs/BACKUP.md`, `docs/SETUP-CHECKLIST.md` | Backup/restore and the setup checklist are implemented against these specs — keep the format in step with them, don't improvise. |
 | `ATTRIBUTIONS.md`, `CONTRIBUTORS.md` | Every borrowed piece with source and licence; who built what. Add a row here when you borrow something. |
-| `index.html` | All markup and CSS, plus the original script: characters, scenes, dialler, call overlay, `showView`. |
+| `index.html` | Screen markup and the original script: characters, scenes, dialler, call overlay, `showView`. |
 | `app.js` | Chat history and streaming, settings and identity, live calls (`startLive` / `hangup`), clear-question mode, interview practice and feedback. |
-| `mascot.js` | Mascot states (idle, thinking, reading, call) and mouth movement driven by Haru's playback loudness. |
+| `studio.css`, `studio.js` | Responsive workspace, theme, roster, conversation starters and motion preferences. |
+| `mascot.js` | Mascot state and call activity indicator. The silent 3D loop and offline poster live in `media/`. |
 | `capture.js` | AudioWorklet that turns the mic into 16-bit PCM chunks. |
 | `Start-Haru.ps1`, `start.sh` | Start the voice engine and gateway. |
 

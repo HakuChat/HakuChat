@@ -3,452 +3,65 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-<meta name="color-scheme" content="dark" />
-<meta name="theme-color" content="#000000" />
+<meta name="color-scheme" content="light dark" />
+<meta name="theme-color" content="#faf9f6" />
 <link rel="icon" href="/media/icon.svg" type="image/svg+xml" />
 <link rel="manifest" href="/manifest.json" />
 <title>Haku Chat</title>
-<style>
-  :root{
-    color-scheme:dark;--bg:#000;--surface:#090b0c;--surface-2:#141719;--ink:#f1f5f4;--ink-soft:#a3afae;--line:#293130;
-    --accent:#8cf3db;--accent-soft:#102923;--accent-ink:#031410;--teal:#196c60;--night:#08110f;--night-2:#17352e;
-    --call-green:#168254;--call-red:#b93450;--bubble-me:#163730;--bubble-them:#121516;--shadow:0 20px 60px #0009;
-    --radius:18px;--round:Inter,"Segoe UI Variable Display","Segoe UI",system-ui,sans-serif;
-  }
-  *{ box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
-  html,body{ height:100%; }
-  body{
-    margin:0; background:var(--bg); color:var(--ink);
-    font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
-    display:flex; justify-content:center;
-  }
-  button,[role="button"],select,input,textarea{ font:inherit; }
-  button{ min-height:40px; cursor:pointer; }
-  button:disabled{ opacity:.55; cursor:default; }
-  :focus-visible{ outline:3px solid var(--accent); outline-offset:2px; }
-
-  /* ---------- App frame: a phone column, full-bleed on phones ---------- */
-  .phone{
-    width:100%; max-width:430px; height:100dvh; margin:0 auto;
-    display:flex; flex-direction:column; background:var(--bg);
-    position:relative; overflow:hidden;
-  }
-  @media (min-width:560px){
-    body{ align-items:center; padding:18px 0; }
-    .phone{ height:min(880px, calc(100dvh - 36px)); border:1px solid var(--line); border-radius:32px; box-shadow:var(--shadow); }
-  }
-
-  /* ---------- Top bar ---------- */
-  .appbar{
-    display:flex; align-items:center; gap:11px; padding:10px 14px 8px;
-    background:var(--surface);
-    padding-top:calc(10px + env(safe-area-inset-top));
-  }
-  .avatar{
-    width:44px; height:44px; border-radius:50%; flex:0 0 auto;
-    display:flex; align-items:center; justify-content:center;
-    color:#fff; font-family:var(--round); font-weight:700; font-size:17px;
-  }
-  .appbar .who{ flex:1 1 auto; min-width:0; }
-  .appbar .who b{ display:block; font-family:var(--round); font-size:17px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .appbar .who span{ display:block; font-size:12.5px; color:var(--ink-soft); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .icon-btn{
-    width:44px; height:44px; border-radius:50%; border:0;
-    background:var(--surface-2); color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 auto;
-  }
-  .icon-btn svg{ width:20px; height:20px; }
-  .icon-btn[aria-pressed="true"]{ background:var(--accent-soft); color:var(--accent); }
-
-  /* ---------- Mode switch ---------- */
-  .modebar{ display:flex; gap:6px; padding:4px 14px 10px; background:var(--surface); border-bottom:1px solid var(--line); }
-  .seg{ display:flex; flex:1; background:var(--surface-2); border-radius:999px; padding:3px; }
-  .seg button{
-    flex:1; border:0; border-radius:999px; background:transparent; color:var(--ink-soft);
-    font-size:13.5px; font-weight:600; min-height:36px; padding:0 8px;
-  }
-  .seg button.on{ background:var(--surface); color:var(--ink); box-shadow:0 1px 3px rgba(28,33,64,.2); }
-  .seg button.on.work{ background:var(--teal); color:#fff; box-shadow:none; }
-
-  /* ---------- Views ---------- */
-  main{ flex:1 1 auto; overflow:hidden; display:flex; flex-direction:column; }
-  .view{ display:none; flex:1 1 auto; overflow-y:auto; -webkit-overflow-scrolling:touch; }
-  .view.on{ display:flex; flex-direction:column; }
-  .pad{ padding:16px 16px 28px; }
-
-  /* ---------- Chat ---------- */
-  #messages{ flex:1 1 auto; overflow-y:auto; padding:16px 14px; display:flex; flex-direction:column; gap:8px; }
-  .msg{ max-width:82%; padding:10px 14px; border-radius:20px; font-size:15.5px; line-height:1.45; white-space:pre-wrap; word-wrap:break-word; }
-  .msg.them{ background:var(--bubble-them); align-self:flex-start; border-bottom-left-radius:6px; box-shadow:0 1px 0 var(--line); }
-  .msg.me{ background:var(--bubble-me); color:#fff; align-self:flex-end; border-bottom-right-radius:6px; }
-  .msg .speak{ display:inline-block; margin-top:4px; font-size:12.5px; color:var(--accent); background:none; border:0; padding:4px 0; min-height:44px; font-weight:600; }
-  .msg.me .speak{ color:#ffe1ec; }
-  .typing{ align-self:flex-start; color:var(--ink-soft); font-size:13px; padding:2px 6px; }
-  .chips{ display:flex; gap:8px; overflow-x:auto; padding:0 14px 10px; scrollbar-width:none; }
-  .chips::-webkit-scrollbar{ display:none; }
-  .chip{
-    flex:0 0 auto; border:1px solid var(--line); background:var(--surface); color:var(--ink);
-    border-radius:999px; padding:0 15px; font-size:13.5px; min-height:44px;
-  }
-  .composer{
-    display:flex; gap:8px; align-items:flex-end; padding:10px 12px calc(10px + env(safe-area-inset-bottom));
-    background:var(--surface); border-top:1px solid var(--line);
-  }
-  .composer textarea{
-    flex:1; resize:none; max-height:110px; border:1px solid var(--line); border-radius:22px;
-    padding:11px 15px; background:var(--bg); color:var(--ink); font-size:16px; line-height:1.3;
-  }
-  .send-btn{
-    width:44px; height:44px; border-radius:50%; border:0; background:var(--accent); color:#fff;
-    display:flex; align-items:center; justify-content:center; flex:0 0 auto;
-  }
-  .send-btn svg{ width:20px; height:20px; }
-  .mic-btn{
-    width:44px; height:44px; border-radius:50%; border:0; background:var(--surface-2);
-    color:var(--ink); display:flex; align-items:center; justify-content:center; flex:0 0 auto;
-  }
-  .mic-btn svg{ width:20px; height:20px; }
-  .mic-btn.listening{ background:var(--call-red); color:#fff; }
-
-  /* ---------- Bottom tabs ---------- */
-  .tabbar{
-    display:flex; background:var(--surface); border-top:1px solid var(--line);
-    padding-bottom:env(safe-area-inset-bottom);
-  }
-  .tabbar button{
-    flex:1; border:0; background:none; color:var(--ink-soft); min-height:58px;
-    display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; font-size:11.5px; font-weight:600;
-    position:relative;
-  }
-  .tabbar button svg{ width:22px; height:22px; }
-  .tabbar button.on{ color:var(--accent); }
-  .tabbar button.on::before{ content:""; position:absolute; top:0; left:30%; right:30%; height:3px; border-radius:0 0 3px 3px; background:var(--accent); }
-
-  /* ---------- Section headings ---------- */
-  h2.sec{
-    font-family:var(--round); font-size:19px; font-weight:700; letter-spacing:-.01em; color:var(--ink);
-    margin:30px 0 6px; display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px;
-  }
-  h2.sec:first-child{ margin-top:4px; }
-  /* What a section uses: a real voice (sakura) or scripted lines (grey). */
-  .sec .kind{
-    font-family:system-ui,sans-serif; font-size:12px; font-weight:600; letter-spacing:0;
-    color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:3px 9px 3px 8px;
-    display:inline-flex; align-items:center; gap:5px;
-  }
-  .sec .kind::before{ content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
-  .sec .kind.plain{ color:var(--ink-soft); background:var(--surface-2); }
-  .sec .kind.plain::before{ display:none; }
-
-  /* ---------- Characters ---------- */
-  .card{
-    background:var(--surface); border-radius:var(--radius);
-    padding:13px 14px; margin-bottom:10px; display:flex; gap:12px; align-items:center;
-    box-shadow:0 1px 0 var(--line);
-  }
-  .card .meta{ flex:1; min-width:0; }
-  .card .meta b{ display:block; font-family:var(--round); font-size:16px; font-weight:700; }
-  .card .meta span{ display:block; font-size:12.5px; color:var(--ink-soft); margin-top:1px; }
-  .card .meta p{ margin:5px 0 0; font-size:13px; color:var(--ink-soft); line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
-  .card .actions{ display:flex; flex-direction:column; gap:6px; }
-  .small-btn{
-    border:0; background:var(--surface-2); color:var(--ink); border-radius:999px;
-    padding:0 14px; font-size:13px; font-weight:600; min-height:44px;
-  }
-  .small-btn.primary{ background:var(--accent); color:#fff; }
-  .small-btn.danger{ color:var(--call-red); }
-  .big-btn{
-    width:100%; border:0; border-radius:999px; background:var(--accent); color:#fff;
-    font-size:15.5px; font-weight:700; min-height:50px; padding:0 18px;
-  }
-  .big-btn.teal{ background:var(--teal); }
-  .big-btn.ghost{ background:var(--surface); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line); }
-  .note{ font-size:13px; color:var(--ink-soft); line-height:1.5; margin:0 0 12px; max-width:60ch; }
-
-  /* Editor form */
-  .field{ margin-bottom:12px; }
-  .field label{ display:block; font-size:13px; font-weight:600; margin-bottom:5px; }
-  .field input[type="text"], .field textarea, .field select{
-    width:100%; border:1px solid var(--line); border-radius:14px; padding:11px 12px;
-    background:var(--surface); color:var(--ink); font-size:16px; min-height:46px;
-  }
-  .field textarea{ min-height:74px; resize:vertical; line-height:1.4; }
-  .field input[type="range"]{ width:100%; min-height:36px; accent-color:var(--accent); }
-  .swatches{ display:flex; gap:8px; flex-wrap:wrap; }
-  .swatch{ width:44px; height:44px; border-radius:50%; border:3px solid transparent; padding:0; min-height:44px; }
-  .swatch.on{ border-color:var(--ink); }
-  .row2{ display:flex; gap:10px; } .row2 > *{ flex:1; }
-
-  /* ---------- Live call card: the one loud thing in the app ---------- */
-  .live-card{
-    background:radial-gradient(120% 90% at 100% 0%, var(--night-2) 0%, var(--night) 60%);
-    color:#eef0ff; border-radius:26px; padding:18px 18px 16px; margin:6px 0 4px;
-  }
-  .live-head{ display:flex; align-items:center; gap:14px; }
-  .live-card .avatar{ width:58px; height:58px; font-size:22px; position:relative; box-shadow:0 0 0 3px rgba(255,255,255,.14); }
-  .live-card .note{ color:rgba(238,240,255,.78); margin:0; }
-  .live-card h2.sec{ color:#fff; margin:0 0 2px; }
-  .live-card .sec .kind{ background:rgba(255,255,255,.12); color:#ffb3cb; }
-  .live-card #liveBtn{ margin-top:16px; background:var(--accent); }
-  .live-card .big-btn.ghost{ background:rgba(255,255,255,.1); color:#fff; box-shadow:none; }
-  .live-card .big-btn:not(.ghost)#liveEnd{ background:var(--call-red); }
-  #livePanel{ margin-top:14px; }
-  #liveStatus{ font-family:var(--round); font-weight:700; font-size:16px; margin:0 0 6px; font-variant-numeric:tabular-nums; }
-  #liveCaption{ max-height:8em; overflow:auto; margin:0 0 14px; font-size:15px; line-height:1.5; color:rgba(238,240,255,.9); }
-  #liveCaption:empty{ display:none; }
-  /* Ripple only while a live call is connected. */
-  .live-card.is-live .avatar::after{
-    content:""; position:absolute; inset:-3px; border-radius:50%; border:2px solid #ff8fb3;
-    animation:ripple 1.6s ease-out infinite;
-  }
-  @keyframes ripple{ from{ transform:scale(1); opacity:.9; } to{ transform:scale(1.45); opacity:0; } }
-
-  /* ---------- Dial / fake call ---------- */
-  .num-display{
-    text-align:center; font-family:var(--round); font-size:32px; letter-spacing:.04em; min-height:44px; font-weight:600;
-    padding:6px 10px; word-break:break-all; font-variant-numeric:tabular-nums;
-  }
-  .num-sub{ text-align:center; color:var(--ink-soft); font-size:13px; min-height:18px; }
-  .keypad{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px 14px; max-width:288px; margin:14px auto 4px; }
-  .key{
-    border:0; background:var(--surface); color:var(--ink); border-radius:50%; min-height:68px; aspect-ratio:1; width:68px; margin:0 auto;
-    display:flex; flex-direction:column; align-items:center; justify-content:center;
-  }
-  .key:active{ background:var(--surface-2); }
-  .key b{ font-family:var(--round); font-size:27px; font-weight:500; line-height:1; }
-  .key span{ font-size:9.5px; letter-spacing:.16em; color:var(--ink-soft); margin-top:2px; }
-  .dial-actions{ display:flex; justify-content:center; align-items:center; gap:26px; margin-top:10px; }
-  .call-btn{
-    width:68px; height:68px; border-radius:50%; border:0; background:var(--call-green); color:#fff;
-    display:flex; align-items:center; justify-content:center;
-  }
-  .call-btn svg{ width:28px; height:28px; }
-  .backspace{ width:52px; height:52px; border:0; background:none; color:var(--ink-soft); font-size:22px; }
-  .rescue-grid{ display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .rescue-grid button{
-    border:0; background:var(--surface); border-radius:14px; color:var(--ink); box-shadow:0 1px 0 var(--line);
-    font-weight:700; font-size:14px; min-height:48px; font-variant-numeric:tabular-nums;
-  }
-  .rescue-grid button:first-child{ background:var(--accent-soft); color:var(--accent); }
-  .pill-status{ text-align:center; font-size:13.5px; color:var(--accent); font-weight:700; min-height:20px; margin-top:10px; }
-
-  /* ---------- Fun / scenes ---------- */
-  .scene-grid{ display:grid; grid-template-columns:1fr 1fr; gap:10px; }
-  .scene{
-    border:0; background:var(--surface); border-radius:var(--radius); box-shadow:0 1px 0 var(--line);
-    padding:14px; text-align:left; color:var(--ink); min-height:104px;
-    display:flex; flex-direction:column; gap:5px; justify-content:flex-start;
-  }
-  .scene b{ font-family:var(--round); font-size:16px; font-weight:700; }
-  .scene span{ font-size:12.5px; color:var(--ink-soft); line-height:1.4; }
-  .scene .tag{ align-self:flex-start; font-size:11.5px; font-weight:600; color:var(--accent); background:var(--accent-soft); border-radius:999px; padding:2px 8px; line-height:1.4; }
-
-  /* ---------- Call overlay ---------- */
-  .overlay{
-    position:absolute; inset:0; z-index:40; display:none; flex-direction:column;
-  }
-  .overlay.on{ display:flex; }
-  /* iOS look */
-  .overlay.ios{ background:linear-gradient(180deg,#3a3f4a 0%,#17181d 78%); color:#fff; font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue",Arial,sans-serif; }
-  .overlay.ios .call-who{ text-align:center; margin-top:14dvh; }
-  .overlay.ios .call-who h1{ font-size:32px; font-weight:600; margin:0 0 4px; }
-  .overlay.ios .call-who p{ margin:0; font-size:16px; color:rgba(255,255,255,.75); }
-  /* Android look */
-  .overlay.android{ background:#101216; color:#e8eaed; font-family:Roboto,"Segoe UI",Arial,sans-serif; }
-  .overlay.android .call-who{ text-align:center; margin-top:9dvh; }
-  .overlay.android .call-who .avatar{ margin:0 auto 14px; width:96px; height:96px; font-size:34px; }
-  .overlay.android .call-who h1{ font-size:26px; font-weight:500; margin:0 0 4px; }
-  .overlay.android .call-who p{ margin:0; font-size:14px; color:#9aa0a6; }
-  .overlay.ios .call-who .avatar{ margin:0 auto 14px; width:88px; height:88px; font-size:32px; }
-  .overlay .avatar{ font-family:inherit; }
-  .caption{
-    margin:auto 22px 0; text-align:center; font-size:16.5px; line-height:1.5; min-height:52px;
-    color:rgba(255,255,255,.92);
-  }
-  .overlay.android .caption{ color:#cfd3d8; }
-  .caption:empty::before{ content:"…"; opacity:.4; }
-  .call-grid{ display:grid; grid-template-columns:repeat(3,76px); gap:16px 22px; justify-content:center; padding:22px 0 6px; }
-  .call-grid button, .call-answer button, .call-end-row button{
-    border:0; border-radius:50%; width:64px; height:64px; margin:0 auto;
-    display:flex; align-items:center; justify-content:center; color:#fff; background:rgba(255,255,255,.16);
-  }
-  .call-grid button svg, .call-answer button svg, .call-end-row button svg{ width:26px; height:26px; }
-  .call-end-row .lbl{ display:block; text-align:center; font-size:11.5px; margin-top:6px; color:rgba(255,255,255,.85); }
-  .call-grid button[aria-pressed="true"]{ background:#fff; color:#111; }
-  .call-grid .lbl, .call-answer .lbl{ display:block; text-align:center; font-size:11.5px; margin-top:6px; color:rgba(255,255,255,.85); }
-  .call-cell{ display:flex; flex-direction:column; align-items:center; }
-  .end-btn{ background:var(--call-red) !important; transform:rotate(135deg); }
-  .accept-btn{ background:var(--call-green) !important; animation:bob 1.1s ease-in-out infinite; }
-  @keyframes bob{ 0%,100%{ box-shadow:0 0 0 0 transparent;} 50%{ box-shadow:0 0 0 5px #1faa553a;} }
-  .call-answer{ display:flex; justify-content:space-around; padding:26px 34px calc(30px + env(safe-area-inset-bottom)); }
-  .call-end-row{ display:flex; justify-content:center; padding:10px 0 calc(30px + env(safe-area-inset-bottom)); }
-  .ios-extras{ display:flex; justify-content:space-around; padding:0 44px; margin-top:12dvh; }
-  .ios-extras button{ background:none; border:0; color:#fff; font-size:12.5px; display:flex; flex-direction:column; align-items:center; gap:5px; min-height:52px; }
-  .ios-extras .mini{ width:46px; height:46px; border-radius:50%; background:rgba(255,255,255,.16); display:flex; align-items:center; justify-content:center; }
-  .ios-extras svg{ width:20px; height:20px; }
-  .mini-keypad{ display:none; grid-template-columns:repeat(3,58px); gap:8px; justify-content:center; padding:8px 0 0; }
-  .mini-keypad.on{ display:grid; }
-  .mini-keypad button{ width:52px; height:52px; border-radius:50%; background:rgba(255,255,255,.12); color:#fff; border:0; font-size:19px; margin:0 auto; }
-  .call-top{ padding:calc(12px + env(safe-area-inset-top)) 16px 0; display:flex; justify-content:space-between; font-size:13.5px; opacity:.85; }
-  .call-hint{ font-size:13px; opacity:.85; margin:8px 24px 0; text-align:center; }
-
-  /* ---------- Veil (privacy cover): stays deliberately dull ---------- */
-  .veil{ background:var(--surface); color:var(--ink); z-index:60; padding:calc(16px + env(safe-area-inset-top)) 18px 18px; font-family:system-ui,sans-serif; }
-  .veil h1{ font-size:21px; margin:4px 0 14px; font-weight:700; }
-  .veil .note-line{ border-bottom:1px solid var(--line); padding:13px 2px; font-size:15px; color:var(--ink-soft); }
-  .veil .exit{ margin-top:auto; }
-
-  .toast{
-    position:absolute; left:50%; bottom:96px; transform:translateX(-50%) translateY(20px);
-    background:var(--ink); color:var(--bg); padding:11px 18px; border-radius:999px; font-size:13.5px; font-weight:600;
-    opacity:0; pointer-events:none; transition:.25s; z-index:80; max-width:88%; text-align:center;
-  }
-  .toast.on{ opacity:1; transform:translateX(-50%) translateY(0); }
-  .hidden{ display:none !important; }
-  dialog{ color:var(--ink); background:var(--surface); border:0; border-radius:24px; width:min(92vw,420px); max-height:85dvh; padding:22px; box-shadow:var(--shadow); }
-  dialog::backdrop{ background:rgba(16,19,42,.72); }
-  dialog h2{ font-family:var(--round); font-size:20px; margin:0 0 12px; }
-  dialog input, dialog textarea{ width:100%; padding:12px; margin:8px 0; font:inherit; font-size:16px; border:1px solid var(--line); border-radius:14px; background:var(--bg); color:var(--ink); }
-  dialog .big-btn{ margin-top:8px; }
-  #brief{ padding:8px 16px; } #brief summary{ font-weight:600; font-size:14px; min-height:32px; cursor:pointer; }
-
-  /* ---------- Call tab extras ---------- */
-  .ring-style{ display:flex; align-items:center; gap:12px; margin-top:16px; }
-  .ring-style .note{ margin:0; flex:0 0 auto; }
-  .opt{ display:flex; gap:10px; align-items:flex-start; margin:4px 0 14px; font-size:14px; line-height:1.4; }
-  .opt input{ margin-top:2px; width:20px; height:20px; accent-color:var(--teal); flex:0 0 auto; }
-  .opt .note{ display:block; margin:2px 0 0; font-size:12.5px; }
-  #interviewLog{ margin-top:14px; background:var(--surface); border-radius:var(--radius); padding:14px; box-shadow:0 1px 0 var(--line); }
-  #interviewTurns{ max-height:40dvh; overflow:auto; margin:4px 0 12px; font-size:14.5px; line-height:1.45; display:flex; flex-direction:column; gap:6px; }
-  #interviewTurns p{ margin:0; padding:8px 12px; border-radius:16px; background:var(--surface-2); max-width:90%; }
-  #interviewTurns p.you{ align-self:flex-end; background:var(--accent-soft); }
-  #interviewTurns b{ font-weight:700; }
-  #debriefOut{ margin-top:12px; border-top:1px solid var(--line); padding-top:12px; }
-  #debriefText{ white-space:pre-wrap; font-size:14.5px; line-height:1.5; margin:0 0 12px; }
-  #liveTimer{ font-variant-numeric:tabular-nums; }
-
-  @media (prefers-reduced-motion: reduce){
-    .accept-btn, .live-card.is-live .avatar::after{ animation:none; }
-    .toast{ transition:none; }
-  }
-  /* ---------- Second pass: deliberate theme override ----------
-     Everything below re-declares selectors from the first pass on purpose:
-     it is the visual-polish layer (darker chrome, bigger companion card,
-     wide-screen layout). Because it comes later in the same stylesheet,
-     a rule here wins over the first pass when specificity is equal — that
-     is how the look is tuned without touching the base rules above. If a
-     selector appears in both passes, the one below is the one you see. */
-  #companion{flex:none;display:flex;align-items:center;gap:14px;margin:8px 14px;padding:8px 14px 8px 8px;border-radius:20px;background:var(--surface-2);border:1px solid var(--line)}
-  #agentFace{width:clamp(60px,11dvh,98px);aspect-ratio:1;position:relative;overflow:hidden;border-radius:18px;background:#0b1716 url('/media/agent-face.svg') center/cover}
-  #agentFace video,#mouthPose{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-  #mouthPose{background:url('/media/agent-mouth.svg') left center/400% 100%;pointer-events:none}
-  #mouthPose.reading{animation:talk .42s steps(1) infinite}
-  @keyframes talk{0%{background-position-x:0%}25%{background-position-x:66.67%}50%{background-position-x:33.33%}75%{background-position-x:100%}}
-  @media (prefers-reduced-motion: reduce){#mouthPose.reading{animation:none}}
-  #companion strong{display:block;font-size:1rem}#agentState{color:var(--ink-soft);font-size:.86rem}
-  #livePanel #agentFace{width:clamp(80px,18dvh,160px)}#livePanel #companion{margin:0 0 10px}
-  #agentSize{margin-left:auto;border:1px solid var(--line);border-radius:100%;width:40px;height:40px;background:var(--surface);color:var(--ink);font-size:18px}
-  #companion.expanded{display:grid;grid-template-columns:1fr auto;gap:6px;background:var(--surface-2)}
-  #companion.expanded #agentFace{grid-column:1/-1;justify-self:center;width:min(100%,28dvh,280px);border-radius:24px}
-  @media(max-height:520px){#agentFace{width:38px}#companion{margin-block:2px;padding-block:2px}#companion.expanded #agentFace{width:min(19dvh,130px)}}
-  .appbar,.modebar,.tabbar,.composer{background:#000}
-  .appbar{padding-inline:20px}.appbar .who b{font-size:20px;letter-spacing:-.04em}
-  #brandName{color:var(--accent);text-transform:uppercase;letter-spacing:.16em;font:600 10px/1.6 ui-monospace,monospace;display:block}
-  .modebar{border:0;padding:8px 18px}.modebar .seg{background:#0c1010;border:1px solid var(--line);max-width:290px}
-  .modebar .seg .on{background:#24332f;color:#d7fff4}
-  body[data-view]:not([data-view="chat"]) .modebar{display:none}
-  #companion,#companion.expanded{isolation:isolate;overflow:hidden;position:relative;background:radial-gradient(ellipse at 2% 100%,#17302a 0%,#0a1512 35%,#030605 74%);border:1px solid #254139;padding:16px;margin:10px 16px;border-radius:24px}
-  #agentFace,#companion.expanded #agentFace{border-radius:50%;box-shadow:0 0 0 4px #101918,0 0 0 5px #52756b}
-  #agentFace{width:clamp(62px,10dvh,88px)}
-  #companion strong{font-size:clamp(21px,4vw,32px);letter-spacing:-.05em;line-height:1.15;overflow-wrap:anywhere}
-  #agentState{font:500 12px/1.8 ui-monospace,monospace;color:#a2cec0}
-  #agentSize{background:#13201c;color:#cbefdf;border-color:#30483e;flex-shrink:0}
-  #companion.expanded #agentFace{width:min(23dvh,210px)}
-  .screen-title{font-size:34px;line-height:1.1;letter-spacing:-.055em;margin:8px 0 20px}
-  .identity-panel,#editor,.scene,.card,.live-card{border:1px solid var(--line);box-shadow:none}
-  .identity-panel,#editor{padding:18px;border-radius:20px;background:var(--surface)}
-  .identity-panel .field{margin:14px 0}.identity-panel input{width:100%;border-radius:12px;background:#000;color:var(--ink);border:1px solid var(--line);padding:12px;font-size:16px}
-  .tabbar{padding:5px 8px max(5px,env(safe-area-inset-bottom));gap:5px}
-  .tabbar button{border-radius:14px;min-height:52px}.tabbar button.on{background:#10201b}.tabbar button.on::before{display:none}
-  .composer{border:1px solid var(--line);border-radius:24px;margin:5px 12px 10px;padding:5px;background:#101413}
-  .composer textarea{border:0;background:transparent;border-radius:16px}
-  .send-btn,.small-btn.primary,.big-btn:not(.ghost):not(.teal){color:var(--accent-ink)}
-  .live-card .sec .kind{color:var(--accent)}.live-card.is-live .avatar::after{border-color:var(--accent)}
-  .msg{flex-shrink:0}.msg.me{border:1px solid #214c40}.msg.them{border:1px solid #1e2523}
-  .card,.scene,.icon-btn{background:#101312}.card .meta b{overflow-wrap:anywhere}
-  .overlay.ios,.overlay.android{background:radial-gradient(ellipse at top,#172923,#020403 65%)}
-  .scene .tag{color:var(--accent)}.key small{color:var(--ink-soft)}
-  .pad{padding:18px 18px 32px}
-  @media(min-width:800px){
-    body{padding:20px}.phone{max-width:1120px;height:min(940px,calc(100dvh - 40px));display:grid;grid-template-columns:96px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);border-radius:26px}
-    .appbar,.modebar,main{grid-column:2}.appbar{grid-row:1;border-bottom:1px solid var(--line)}.modebar{grid-row:2}main{grid-row:3;min-height:0}
-    .tabbar{grid-column:1;grid-row:1/4;flex-direction:column;justify-content:center;border:0;border-right:1px solid var(--line);padding:10px;gap:12px}
-    .tabbar button{flex:0 0 62px}.pad{width:min(100%,760px);margin-inline:auto}
-    #view-chat.on{display:grid;grid-template-columns:minmax(190px,32%) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto auto;overflow:hidden}
-    #view-chat #companion{grid-column:1;grid-row:1/5;align-self:stretch;margin:12px 0 16px 16px;display:flex;flex-direction:column;justify-content:center;gap:20px;text-align:center;min-width:0}
-    #view-chat #agentFace{width:min(88%,190px)}#view-chat #agentSize{position:absolute;right:12px;top:12px}
-    #view-chat #companion.expanded #agentFace{width:98%}
-    #brief,#messages,.chips,.composer{grid-column:2;min-width:0}#brief{grid-row:1}#messages{grid-row:2}.chips{grid-row:3}.composer{grid-row:4}
-  }
-  @media(max-height:540px) and (max-width:799px){#companion{margin:2px 12px;padding:5px 12px}#agentFace{width:38px}}
-  @media(max-height:650px) and (max-width:799px){
-    #view-chat #companion.expanded{display:flex;margin:4px 12px;padding:8px 12px}
-    #view-chat #companion.expanded #agentFace{width:min(15dvh,84px)}
-    #view-chat .chips{flex-shrink:0}
-  }
-  #callOverlay{overflow-y:auto}#overlayLive{padding:8px 16px 24px;width:min(100%,480px);margin-inline:auto}
-  #overlayLive #companion{margin:4px 0 12px}#callOverlay:has(#livePanel) .call-who{margin-top:12px}
-  #callOverlay:has(#livePanel) .call-who .avatar{display:none}
-  .mic-signal{font-size:13px;color:var(--ink-soft);display:flex;align-items:center;gap:8px}.mic-signal meter{width:80px}
-  .conversation-button,.reply-action{border:1px solid var(--line);border-radius:14px;background:var(--surface-2);color:var(--ink);font-weight:600;padding:0 14px;min-height:44px}
-  .conversation-button{margin-left:auto}
-  #conversationPicker{width:min(30rem,calc(100% - 1.5rem));max-height:78dvh;padding:0;border:1px solid #395047;border-radius:22px;color:var(--ink);background:#0d1311;box-shadow:var(--shadow)}
-  #conversationPicker::backdrop{background:#000b}
-  .picker-head{position:sticky;top:0;background:#0d1311;padding:16px 18px 10px}
-  .picker-head header{display:flex;align-items:center;justify-content:space-between}
-  .picker-head h2{margin:0;font:700 1.5rem var(--round);letter-spacing:-.04em}
-  .picker-head input{width:100%;margin-top:10px;padding:12px;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:12px}
-  #conversationList{display:grid;gap:4px;padding:0 12px 12px}
-  .thread-row{display:grid;grid-template-columns:44px minmax(0,1fr);align-items:center;gap:12px;text-align:left;padding:10px;border:1px solid transparent;border-radius:14px;background:none;color:var(--ink)}
-  .thread-row[aria-current="true"]{background:var(--accent-soft);border-color:#34594d}
-  .thread-row strong,.thread-row small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .thread-row small{margin-top:3px;font-size:.875rem;color:var(--ink-soft)}
-  .reply-recovery{align-self:flex-start;max-width:100%;margin:4px 0;color:var(--ink-soft);font-size:.9rem}
-  .reply-recovery p{margin:0 0 6px}
-  #stopReply{color:var(--accent)}
-  .composer textarea{min-width:0}
-  .composer [hidden]{display:none}
-</style>
+<link rel="stylesheet" href="/studio.css" />
 </head>
-<body>
+<body data-view="chat">
 <div class="phone" id="phone">
 
-  <!-- Top bar -->
-  <div class="appbar">
-    <div class="avatar" id="barAvatar"></div>
-    <div class="who"><small id="brandName"></small>
-      <b id="barName"></b>
-      <span id="barRole"></span>
-    </div>
-    <button class="icon-btn" id="soundBtn" aria-pressed="true" title="Voice on/off" aria-label="Toggle voice">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
-    </button>
-    <button class="icon-btn" id="veilBtn" title="Privacy veil — cover the screen" aria-label="Privacy veil">
+
+  <aside class="sidebar" aria-label="Workspace">
+    <div class="wordmark"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span><strong id="brandName">Haku Chat</strong></div>
+    <button id="openConversations" class="search-trigger" aria-label="Conversations" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg><span>Find a conversation</span><kbd id="searchKey">Ctrl K</kbd></button>
+    <nav class="tabbar" aria-label="Main navigation">
+    <button data-view="chat" class="on" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      Chat</button>
+    <button data-view="call">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.34 1.79.66 2.64a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.44-1.23a2 2 0 0 1 2.11-.45c.85.32 1.74.54 2.64.66A2 2 0 0 1 22 16.92z"/></svg>
+      Call</button>
+    <button data-view="fun">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+      Activities</button>
+    <button data-view="people">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h5m5 0h6M4 12h9m5 0h2M4 18h2m5 0h9"/><circle cx="11.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></svg>
+      Settings</button>
+  </nav>
+    <div class="roster-heading"><h2>Characters</h2><button id="addCharacter" class="plain-icon" title="Create a character" aria-label="Create a character">+</button></div>
+    <div id="roster" aria-label="Character conversations"></div>
+    <div class="workspace-foot"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg><span>Private workspace</span></div>
+  </aside>
+  <header class="appbar">
+    <button id="mobileSearch" class="plain-icon" aria-label="Conversations" aria-haspopup="dialog"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/></svg></button>
+    <div id="barAvatar" class="avatar" aria-hidden="true"></div>
+    <div class="who"><b id="barName"></b><small id="barRole"></small></div>
+    <div class="page-name" id="pageName"></div>
+    <div class="header-tools">
+      <button id="callShortcut" class="call-shortcut" aria-label="Start voice call"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.34 1.79.66 2.64a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.44-1.23a2 2 0 0 1 2.11-.45c.85.32 1.74.54 2.64.66A2 2 0 0 1 22 16.92z"/></svg><span>Voice call</span></button>
+      <button id="openProfile" class="plain-icon" aria-label="Character details" title="Character details"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M15 4v16"/></svg></button>
+          <button class="icon-btn" id="veilBtn" title="Privacy veil — cover the screen" aria-label="Privacy veil">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
     </button>
-  </div>
-
-  <!-- Mode switch -->
-  <div class="modebar">
-    <div class="seg" role="group" aria-label="Conversation mode">
-      <button id="modeChat" class="on" aria-pressed="true">Personal</button>
-      <button id="modeWork" class="work-off" aria-pressed="false">Work</button>
     </div>
-    <button class="conversation-button" id="openConversations" aria-haspopup="dialog">Conversations</button>
-  </div>
+  </header>
+  <dialog id="profileDialog" aria-labelledby="profileName">
+    <div class="dialog-head"><h2>Character details</h2><form method="dialog"><button class="icon-btn" aria-label="Close details">×</button></form></div>
+    <div class="profile-summary"><div id="profileAvatar" class="avatar"></div><div><h3 id="profileName"></h3><p id="profileRole"></p></div></div>
+    <p id="profileTrait"></p><button id="editProfile" class="big-btn ghost">Edit character</button>
+    <div id="mascotHome"><div id="companion"><div id="agentFace" aria-hidden="true">
+        <div id="voicePulse" hidden></div>
+      </div><div><strong id="mascotName"></strong><span id="agentState">Ready to chat</span></div><button id="agentSize" type="button" aria-label="Expand mascot" aria-expanded="false">⤢</button></div></div><div class="sound-setting"><span>Read replies aloud</span>    <button class="icon-btn" id="soundBtn" aria-pressed="true" title="Voice on/off" aria-label="Toggle voice">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M18.5 5.5a9 9 0 0 1 0 13"/></svg>
+    </button></div>
+  </dialog>
   <dialog id="conversationPicker" aria-labelledby="pickerTitle">
     <div class="picker-head"><header><h2 id="pickerTitle">Conversations</h2>
       <form method="dialog"><button class="icon-btn" aria-label="Close conversations">✕</button></form></header>
-      <input id="threadSearch" type="search" aria-label="Find a conversation" placeholder="Find a character or scene" />
+      <input id="threadSearch" type="search" aria-label="Find a conversation" placeholder="Search characters, scenes or messages" />
     </div>
     <div id="conversationList"></div>
   </dialog>
@@ -456,22 +69,35 @@
   <main>
     <!-- CHAT -->
     <section class="view on" id="view-chat">
-      <div id="companion"><div id="agentFace" aria-hidden="true">
-        <div id="mouthPose" hidden></div>
-      </div><div><strong id="mascotName"></strong><span id="agentState">Ready to chat</span></div><button id="agentSize" type="button" aria-label="Expand mascot" aria-expanded="false">⤢</button></div>
+      <div class="chat-toolbar"><div id="mascotDock"></div><span id="contextName">Conversation</span><div class="seg" role="group" aria-label="Conversation mode">
+      <button id="modeChat" class="on" aria-pressed="true">Personal</button>
+      <button id="modeWork" class="work-off" aria-pressed="false">Work</button>
+    </div></div>
       <details id="brief" hidden><summary>Work brief</summary><label for="briefText">Notes to use in work replies</label><textarea id="briefText" maxlength="4000" rows="3" style="width:100%" placeholder="Paste the project facts, deadlines or tone to use…"></textarea></details>
-      <div id="messages" aria-live="polite"></div>
-      <div class="chips" id="chips"></div>
+      <div class="chat-body">
+        <section id="welcome" aria-labelledby="welcomeTitle">
+          <div class="greeting-card">
+            <div class="greeting-copy"><div class="byline"><i></i><span id="greetingAuthor"></span></div><h1 id="welcomeTitle"></h1></div>
+            <div class="mascot-art"><video id="mascotFilm" width="448" height="368" poster="/media/haku-still.webp" muted playsinline loop preload="none" aria-label="A little orange mascot waving"></video>
+              <button id="motionToggle" type="button" class="film-control" aria-label="Pause mascot animation"></button>
+            </div>
+          </div>
+          <section id="welcomePrompts"><h2>Conversation starters</h2></section>
+        </section>
+        <div id="messages" aria-label="Conversation messages" aria-live="polite"></div>
+      </div>
+      <div class="compose-zone"><div id="quickReplies"><div class="chips" id="chips"></div></div>
       <form class="composer" id="composer">
-        <button type="button" class="mic-btn" id="micBtn" title="Voice typing, transcribed on your PC" aria-label="Voice typing" aria-pressed="false">
+        <textarea id="input" aria-label="Message" maxlength="6000" rows="1" placeholder="Write a message…" enterkeyhint="send"></textarea>
+        <div class="compose-tools"><button type="button" class="mic-btn" id="micBtn" title="Voice typing, transcribed on your PC" aria-label="Voice typing" aria-pressed="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0"/><path d="M12 19v3"/></svg>
         </button>
-        <textarea id="input" aria-label="Message" maxlength="6000" rows="1" placeholder="Message…" enterkeyhint="send"></textarea>
+
         <button type="submit" class="send-btn" id="sendMessage" aria-label="Send">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4Z"/></svg>
         </button>
-        <button type="button" id="stopReply" class="reply-action" hidden>Stop reply</button>
-      </form>
+        <button type="button" id="stopReply" class="reply-action" hidden>Stop reply</button></div>
+      </form><div class="compose-foot"><span><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10" width="14" height="11" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg> Saved on this device</span><span class="key-hint">Enter to send · Shift + Enter for a new line</span></div></div>
     </section>
 
     <!-- CHARACTERS -->
@@ -479,39 +105,20 @@
       <div class="pad">
         <h1 class="screen-title">Settings</h1>
         <form id="identityForm" class="identity-panel">
-          <h2 class="sec">Names &amp; roles</h2>
+          <h2 class="sec">Workspace preferences</h2>
+          <div class="field"><label for="appearance">Appearance</label><select id="appearance"><option value="light">Light</option><option value="dark">Dark</option><option value="system">Match device</option></select></div>
           <div class="field"><label for="appNameInput">App name</label><input id="appNameInput" maxlength="36" required></div>
           <div class="field"><label for="ownerInput">What should characters call you?</label><input id="ownerInput" maxlength="36" placeholder="Your preferred name"></div>
           <div class="field"><label for="mascotInput">Mascot name</label><input id="mascotInput" maxlength="36" required></div>
           <div class="field"><label for="interviewerSelect">Interview character</label><select id="interviewerSelect"></select></div>
           <button class="big-btn" type="submit">Save settings</button>
         </form>
-        <div id="charList"></div>
-        <button class="big-btn" id="newCharBtn">+ New character</button>
-        <p class="note" style="margin-top:10px;">Profiles and settings are saved in this browser.</p>
-
-        <section id="aboutSection" aria-label="About Haku Chat" style="margin-top:18px;">
-          <h2 class="sec">About</h2>
-          <p class="note" id="aboutText"></p>
-        </section>
-
-        <section id="healthSection" aria-label="Engine health" style="margin-top:18px;">
-          <h2 class="sec">Engines — are they running?</h2>
-          <p class="note">Checks the PC's engines through the gateway. Nothing is downloaded or started here.</p>
-          <div id="healthList"><p class="note">Tap “Check engines” to see what's up.</p></div>
-          <button class="big-btn ghost" id="healthBtn" type="button" style="margin-top:10px;">Check engines</button>
-        </section>
-
-        <section id="backupSection" aria-label="Backup and restore" style="margin-top:18px;">
-          <h2 class="sec">Backup &amp; restore</h2>
-          <p class="note">Saves your characters, chats and settings to a file on this phone. Nothing is uploaded anywhere — keep the file somewhere private.</p>
-          <div class="row2">
-            <button class="big-btn" id="exportBtn" type="button">Export backup</button>
-            <button class="big-btn ghost" id="importBtn" type="button">Import backup…</button>
+        <details class="setting-group" id="manageCharacters">
+          <summary>Character profiles</summary><div class="group-body">
+            <button class="big-btn" id="newCharBtn">New character</button>
+            <div id="charList"></div>
           </div>
-          <input type="file" id="importFile" accept="application/json,.json" hidden />
-          <p class="note" id="backupStatus" role="status" style="margin-top:8px;"></p>
-        </section>
+        </details>
 
         <form id="editor" class="hidden" style="margin-top:16px;">
           <h2 class="sec">Character editor</h2>
@@ -532,6 +139,32 @@
           </div>
           <button type="button" class="big-btn ghost" id="cancelEditBtn" style="margin-top:10px;">Cancel</button>
         </form>
+
+
+
+        <section id="healthSection" aria-label="Engine health" style="margin-top:18px;">
+          <h2 class="sec">Local engines</h2>
+          <p class="note">Checks the PC's engines through the gateway. Nothing is downloaded or started here.</p>
+          <div id="healthList"><p class="note">Status hasn’t been checked yet.</p></div>
+          <button class="big-btn ghost" id="healthBtn" type="button" style="margin-top:10px;">Check engines</button>
+        </section>
+
+        <section id="backupSection" aria-label="Backup and restore" style="margin-top:18px;">
+          <h2 class="sec">Backup &amp; restore</h2>
+          <p class="note">Saves your characters, chats and settings to a file on this phone. Nothing is uploaded anywhere — keep the file somewhere private.</p>
+          <div class="row2">
+            <button class="big-btn" id="exportBtn" type="button">Export backup</button>
+            <button class="big-btn ghost" id="importBtn" type="button">Import backup…</button>
+          </div>
+          <input type="file" id="importFile" accept="application/json,.json" hidden />
+          <p class="note" id="backupStatus" role="status" style="margin-top:8px;"></p>
+        </section>
+        <section id="aboutSection" aria-label="About Haku Chat" style="margin-top:18px;">
+          <h2 class="sec">About</h2>
+          <p class="note" id="aboutText"></p>
+        </section>
+
+
       </div>
     </section>
 
@@ -541,7 +174,7 @@
         <h1 class="screen-title">Calls</h1>
         <div class="live-card" id="liveCard">
           <div class="live-head">
-            <div class="avatar" id="liveAvatar" aria-hidden="true">H</div>
+            <div class="avatar" id="liveAvatar" aria-hidden="true"></div>
             <div>
               <h2 class="sec">Live call <span class="kind">Live voice</span></h2>
               <p class="note" id="liveWho"></p>
@@ -558,7 +191,7 @@
           <div class="row2"><button class="big-btn ghost" id="liveMute">Mute mic</button><button class="big-btn" id="liveEnd">End call</button></div></section>
         </div>
 
-        <h2 class="sec">Ring me later <span class="kind">Live voice</span></h2>
+        <details class="setting-group"><summary>Ring me later</summary><div class="group-body">
         <p class="note">Your phone rings with the caller you pick. Answer to talk live for up to ten minutes. Your microphone turns on only if you press Answer; Decline keeps it off. Keep this page open until it rings.</p>
         <div class="field"><label for="callerSel">Who's calling</label><select id="callerSel"></select></div>
         <div class="rescue-grid">
@@ -579,7 +212,7 @@
           </div>
         </div>
 
-        <h2 class="sec">Interview practice <span class="kind">Live voice</span></h2>
+        </div></details><details class="setting-group"><summary>Interview practice</summary><div class="group-body">
         <p class="note">Your selected interviewer calls you for up to ten minutes. Afterwards you can ask for written feedback.</p>
         <div class="field"><label for="jobBrief">The job (title, company, what they want)</label><textarea id="jobBrief" maxlength="1500" rows="3" placeholder="e.g. Junior data analyst at a Manchester bank: SQL, Excel, explaining numbers to non-experts."></textarea></div>
         <label class="opt"><input type="checkbox" id="transcribeOpt"><span>Write down my answers for written feedback<span class="note">Your PC transcribes them for this call only. Nothing is saved unless you press Save.</span></span></label>
@@ -591,7 +224,7 @@
           <div id="debriefOut" hidden><p id="debriefText"></p><div class="row2"><button class="big-btn teal" id="saveDebrief">Save feedback to Work</button></div></div>
         </section>
 
-        <h2 class="sec">Pretend call <span class="kind">Live Haru voice</span></h2>
+        </div></details><details class="setting-group"><summary>Dial a number</summary><div class="group-body">
         <p class="note">Dial any number to talk to your character through Haru. The number is for show; your microphone opens when you press Call.</p>
         <div class="num-display" id="numDisplay"></div>
         <div class="num-sub" id="numSub">Any number reaches your character</div>
@@ -602,7 +235,7 @@
             <svg viewBox="0 0 24 24" fill="currentColor"><path d="M6.6 10.8c1.4 2.8 3.8 5.1 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1C10.6 21 3 13.4 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"/></svg>
           </button>
           <button class="backspace" id="backBtn" aria-label="Delete last digit">⌫</button>
-        </div>
+        </div></div></details>
 
       </div>
     </section>
@@ -617,13 +250,13 @@
         <h2 class="sec">Excuse machine</h2>
         <p class="note">A believable reason to leave. Read it out, or have your character say it on a call.</p>
         <button class="big-btn teal" id="excuseBtn">Generate an excuse</button>
-        <div class="card" style="margin-top:10px;"><div class="meta"><p id="excuseText" style="-webkit-line-clamp:4;">Tap the button — your first excuse is on its way.</p></div></div>
+        <div class="card" style="margin-top:10px;"><div class="meta"><p id="excuseText" style="-webkit-line-clamp:4;">Choose Generate an excuse to get started.</p></div></div>
         <div class="row2">
           <button class="big-btn ghost" id="excuseSpeakBtn">Say it out loud</button>
           <button class="big-btn ghost" id="excuseCallBtn">Use it on a call</button>
         </div>
 
-        <h2 class="sec">More fun</h2>
+        <h2 class="sec">Games &amp; prompts</h2>
         <div class="scene-grid">
           <button class="scene" data-fun="quiz"><span class="tag">Game</span><b>Quiz me</b><span>Five quick questions from your character. Answers in chat.</span></button>
           <button class="scene" data-fun="story"><span class="tag">Game</span><b>Story together</b><span>You write a line, they write a line. It gets weird fast.</span></button>
@@ -639,23 +272,10 @@
   </main>
 
   <!-- Bottom tabs -->
-  <nav class="tabbar" aria-label="Main navigation">
-    <button data-view="chat" class="on" aria-current="page">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
-      Chat</button>
-    <button data-view="call">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.12.9.34 1.79.66 2.64a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.44-1.23a2 2 0 0 1 2.11-.45c.85.32 1.74.54 2.64.66A2 2 0 0 1 22 16.92z"/></svg>
-      Call</button>
-    <button data-view="fun">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
-      Fun</button>
-    <button data-view="people">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M4 6h5m5 0h6M4 12h9m5 0h2M4 18h2m5 0h9"/><circle cx="11.5" cy="6" r="2.5"/><circle cx="15.5" cy="12" r="2.5"/><circle cx="8.5" cy="18" r="2.5"/></svg>
-      Settings</button>
-  </nav>
+
 
   <!-- CALL OVERLAY -->
-  <div class="overlay ios" id="callOverlay" role="dialog" aria-label="Call screen">
+  <div class="overlay ios" id="callOverlay" role="dialog" tabindex="-1" aria-modal="true" aria-label="Call screen">
     <div class="call-top"><span id="callClock">9:41</span><span id="callNet">5G ▂▄▆</span></div>
     <div class="call-who">
       <div class="avatar" id="callAvatar"></div>
@@ -825,12 +445,13 @@ function speak(text, c){
 /* ============================== Chat ============================== */
 var messagesEl = $("messages"), inputEl = $("input");
 function addMsg(text, who, speakIt){
+  if (!$("welcome").hidden) setWelcome(false);
   var d = document.createElement("div");
   d.className = "msg " + who;
   d.textContent = text;
   if (who === "them"){
     var b = document.createElement("button");
-    b.className = "speak"; b.type = "button"; b.textContent = "▶ Hear it";
+    b.className = "speak"; b.type = "button"; b.textContent = "Read aloud";
     b.title = "Read aloud in the phone's voice, not Haru's";
     b.addEventListener("click", function(){ speak(text); });
     d.appendChild(document.createElement("br"));
@@ -844,13 +465,13 @@ function setChips(list){
   var box = $("chips"); box.innerHTML = "";
   list.forEach(function(label){
     var b = document.createElement("button");
-    b.className = "chip"; b.type = "button"; b.textContent = label;
+    b.className = "chip"; b.type = "button"; b.append(starterIcon(box.childElementCount), document.createTextNode(label));
     b.addEventListener("click", function(){ sendUser(label); });
     box.appendChild(b);
   });
 }
-var CHAT_CHIPS = ["How's your day going?", "Tell me something fun", "Give me an idea", "Let's do a scene"];
-var WORK_CHIPS = ["Help me plan this", "Draft an email", "Explain it simply", "Summarise this", "What are the risks?"];
+var CHAT_CHIPS = ["Talk through my day", "Give me a fresh idea", "Tell me something fun"];
+var WORK_CHIPS = ["Help me plan this", "Draft an email", "Explain it simply"];
 function refreshChips(){ setChips(state.mode === "work" ? WORK_CHIPS : CHAT_CHIPS); }
 
 function funReply(text){
@@ -970,14 +591,13 @@ document.querySelectorAll(".tabbar button").forEach(function(b){
 /* ============================== Characters UI ============================== */
 function renderBar(){
   var c = active();
-  $("barAvatar").textContent = initials(c.name);
-  $("barAvatar").style.background = c.color;
+  characterBadge($("barAvatar"), c);
+  renderRoster();
   $("barName").textContent = c.name;
-  $("barRole").textContent = c.role;
+  $("barRole").textContent = c.role.split("—")[0].trim();
 }
 function renderChars(){
   var box = $("charList"); box.innerHTML = "";
-  var h = document.createElement("h2"); h.className = "sec"; h.textContent = "Character profiles"; box.appendChild(h);
   if (!characters.length){
     var none = document.createElement("p"); none.className = "note";
     none.textContent = "No characters yet — tap “+ New character” below to create your first.";
@@ -985,7 +605,7 @@ function renderChars(){
   }
   characters.forEach(function(c){
     var card = document.createElement("div"); card.className = "card";
-    var av = document.createElement("div"); av.className = "avatar"; av.textContent = initials(c.name); av.style.background = c.color;
+    var av = document.createElement("div"); av.className = "avatar"; characterBadge(av, c);
     var meta = document.createElement("div"); meta.className = "meta";
     var b = document.createElement("b"); b.textContent = c.name + (c.id === state.activeId ? " · active" : "");
     var s = document.createElement("span"); s.textContent = c.role;
@@ -1136,21 +756,28 @@ $("styleIos").addEventListener("click", function(){ setStyle("ios"); });
 /* ============================== Call engine ============================== */
 var ringingCaller = null;
 var overlay = $("callOverlay");
+var callTrigger = null;
 function showCaller(c, ringing) {
+  if (!overlay.classList.contains("on")) callTrigger = document.activeElement;
+  for (const child of $("phone").children) if (child !== overlay && child !== $("toast")) child.inert = true;
   overlay.className = "overlay on " + state.style;
   $("callClock").textContent = new Date().toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"});
-  $("callAvatar").textContent = initials(c.name);
-  $("callAvatar").style.background = c.color;
+  characterBadge($("callAvatar"), c);
   $("callName").textContent = c.name;
   $("callStatus").textContent = ringing ? "Incoming call" : "Voice call";
   $("callHint").textContent = ringing ? "Haru-4B · microphone opens on answer" : "Haru-4B · speech.cpp";
   $("answerUI").classList.toggle("hidden", !ringing);
   $("iosExtras").style.display = ringing && state.style === "ios" ? "flex" : "none";
+  overlay.focus();
 }
 function closeCaller() {
   ringingCaller = null;
   overlay.classList.remove("on");
   $("liveCard").append($("livePanel"));
+  for (const child of $("phone").children) child.inert = false;
+  if (callTrigger?.getClientRects().length) callTrigger.focus();
+  else $("liveBtn").focus();
+  callTrigger = null;
 }
 function startOutgoing(c, options = {}, incoming = false) {
   if (live) return toast("End the current call first.");
@@ -1168,6 +795,7 @@ function selectedCaller(){
 function startIncoming(caller){
   if (document.hidden || $("veil").classList.contains("on")) return;
   if (live || overlay.classList.contains("on")) return toast("Incoming call from " + caller.name + " missed during your current call.");
+  for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
   ringingCaller = caller;
   showCaller(caller, true);
   if (navigator.vibrate) navigator.vibrate([300,150,300,150,300]);
@@ -1295,8 +923,9 @@ $("veilExit").addEventListener("click", function(){
 
 /* ============================== Init ============================== */
 /* About this app: the wording lives here so there is one place to change it. */
-$("aboutText").textContent = "Haku Chat is a phone companion that runs entirely on your own PC — calls, chats and transcriptions stay on your devices, nothing goes to the cloud. Built by its owner with Claude, and with Muse as a contributor. Haru-4B does the talking, Ollama does the text chat, Whisper does the transcribing — all local.";
+$("aboutText").textContent = "Haku Chat is a phone companion that runs entirely on your own PC — calls, chats and transcriptions stay on your devices, nothing goes to the cloud. Haru-4B does the talking, Ollama does the text chat, Whisper does the transcribing — all local.";
 </script>
+<script src="/studio.js"></script>
 <script src="/mascot.js"></script>
 <script src="/app.js"></script>
 </body>

@@ -81,7 +81,7 @@ async def guard(request, handler):
     # use, but "no-cache" makes the phone check for a newer copy every time
     # (a cheap 304 when nothing changed), so a fix on the PC reaches the phone
     # on the next load instead of up to an hour later.
-    if request.path in {"/", "/index.html", "/app.js", "/capture.js", "/mascot.js",
+    if request.path in {"/", "/index.html", "/studio.css", "/studio.js", "/app.js", "/capture.js", "/mascot.js",
                         "/manifest.json", "/sw.js"} or request.path.startswith("/media/"):
         response.headers["Cache-Control"] = "no-cache"
     else:
@@ -541,9 +541,9 @@ async def debrief(request):
 
 async def asset(request):
     name = request.path.strip("/") or "index.html"
-    if name not in {"index.html", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
+    if name not in {"index.html", "studio.css", "studio.js", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
                     "media/agent-face.svg", "media/agent-mouth.svg", "media/icon.svg",
-                    "media/icon-192.png", "media/icon-512.png"}:
+                    "media/icon-192.png", "media/icon-512.png", "media/haku-still.webp", "media/haku-wave.mp4"}:
         raise web.HTTPNotFound()
     return web.FileResponse(ROOT / name)
 

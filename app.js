@@ -20,12 +20,13 @@ $("soundBtn").setAttribute("aria-pressed", String(state.sound));
 for (const c of characters) {
   c.callerName ??= defaultCallerNames[c.id] || "";
 }
-const identity = Object.assign({app:"Haku Chat", owner:"", mascot:"Agent", interviewer:"max"}, readSaved("haru.identity", {}));
+const identity = Object.assign({app:"Haku Chat", owner:"", mascot:"Haku", interviewer:"max"}, readSaved("haru.identity", {}));
 function interviewer() { return charById(identity.interviewer); }
 function refreshIdentity() {
   document.title = identity.app;
   $("brandName").textContent = identity.app;
   $("mascotName").textContent = identity.mascot;
+  applyAppearance();
   $("appNameInput").value = identity.app;
   $("ownerInput").value = identity.owner;
   $("mascotInput").value = identity.mascot;
@@ -103,7 +104,9 @@ function restoreChat() {
   messagesEl.replaceChildren();
   const key = threadKey();
   const items = threads[key] || [];
-  if (!items.length) addMsg(state.mode === "work" ? "What are we working on? Paste your notes or a draft." : active().greet, "them");
+  setWelcome(!items.length);
+  $("contextName").textContent = SCENES.find(s => s.id === state.scene)?.name || "Conversation";
+  inputEl.placeholder = "Message " + active().name + "…";
   for (const item of items) addMsg(item.content, item.role === "user" ? "me" : "them");
   const turn = pending.get(key);
   if (turn) messagesEl.append(turn.progress);
@@ -124,24 +127,32 @@ function renderConversations() {
       // Offer a fresh chat for each character in the selected mode, plus every saved conversation.
       if (!items.length && choice.mode !== state.mode) continue;
       const name = c.name + " · " + choice.label;
-      if (!name.toLowerCase().includes(query)) continue;
+      let snippet = items.at(-1)?.content || c.role;
+      if (query && !name.toLowerCase().includes(query)) {
+        const match = items.slice().reverse().find(item => item.content.toLowerCase().includes(query));
+        if (!match) continue;
+        const start = Math.max(0, match.content.toLowerCase().indexOf(query) - 24);
+        snippet = (start ? "…" : "") + match.content.slice(start);
+      }
       const row = document.createElement("button");
       row.className = "thread-row";
       row.setAttribute("aria-current", String(key === threadKey()));
       const avatar = document.createElement("span");
       avatar.className = "avatar";
-      avatar.style.background = c.color;
+      characterBadge(avatar, c);
       avatar.setAttribute("aria-hidden", "true");
-      avatar.textContent = initials(c.name);
+
       const body = document.createElement("span");
       const title = document.createElement("strong");
       title.textContent = name;
       const preview = document.createElement("small");
-      preview.textContent = items.at(-1)?.content || c.role;
+      preview.textContent = snippet;
       body.append(title, preview);
       row.append(avatar, body);
       row.onclick = () => {
         $("conversationPicker").close();
+        if (live) hangup();
+        showView("chat");
         if (key === threadKey()) return;
         state.activeId = c.id;
         setMode(choice.mode, choice.scene);
@@ -157,6 +168,7 @@ $("openConversations").onclick = () => {
   $("threadSearch").value = "";
   renderConversations();
   $("conversationPicker").showModal();
+  $("threadSearch").focus();
 };
 $("conversationPicker").onkeydown = event => {
   if (event.key === "Escape") {
@@ -164,7 +176,7 @@ $("conversationPicker").onkeydown = event => {
     $("conversationPicker").close();
   }
 };
-$("conversationPicker").onclose = () => $("openConversations").focus();
+$("conversationPicker").onclose = () => searchButton().focus();
 $("threadSearch").oninput = renderConversations;
 async function post(path, data) {
   const response = await fetch("/api/" + path, {
@@ -273,8 +285,7 @@ function renderLiveWho() {
   $("liveWho").textContent = "You'll talk to " + c.name + (c.role ? ", " + c.role.split("—")[0].trim().toLowerCase() : "") +
     ". Up to ten minutes. Your microphone turns on when you press Call.";
   $("liveBtn").textContent = "Call " + c.name + " now";
-  $("liveAvatar").textContent = initials(c.name);
-  $("liveAvatar").style.background = c.color;
+  characterBadge($("liveAvatar"), c);
 }
 
 function hangup(reason) {
@@ -622,7 +633,10 @@ document.addEventListener("visibilitychange", () => { if (document.hidden) leave
 document.querySelectorAll(".tabbar button").forEach(b => b.addEventListener("click", () => hangup()));
 // Keep the "Call now" line in step with the chosen character.
 const _showView = showView;
-showView = function (name) { _showView(name); document.body.dataset.view = name; if (name === "call") renderLiveWho(); drawAgent(); };
+showView = function (name) { _showView(name); document.body.dataset.view = name;
+  $("pageName").textContent = {call:"Calls",fun:"Activities",people:"Settings"}[name] || "";
+  syncFilm();
+  if (name === "call") renderLiveWho(); drawAgent(); };
 document.addEventListener("visibilitychange", drawAgent);
 new MutationObserver(drawAgent).observe($("veil"),{attributes:true,attributeFilter:["class"]});
 renderBar(); renderChars(); syncCallerSel(); setStyle("ios"); refreshChips(); renderDial(); restoreChat(); refreshIdentity();

@@ -1,1 +1,28 @@
-{"background_color":"#0b1716","description":"A phone companion you can actually talk to, running entirely on your own PC.","display":"standalone","icons":[{"sizes":"192x192","src":"/media/icon-192.png","type":"image/png"},{"sizes":"512x512","src":"/media/icon-512.png","type":"image/png"},{"purpose":"any","sizes":"any","src":"/media/icon.svg","type":"image/svg+xml"}],"name":"Haku Chat","orientation":"portrait","scope":"/","short_name":"Haku","start_url":"/","theme_color":"#0b1716"}
+{
+  "background_color": "#faf9f6",
+  "description": "A phone companion you can actually talk to, running entirely on your own PC.",
+  "display": "standalone",
+  "icons": [
+    {
+      "sizes": "192x192",
+      "src": "/media/icon-192.png",
+      "type": "image/png"
+    },
+    {
+      "sizes": "512x512",
+      "src": "/media/icon-512.png",
+      "type": "image/png"
+    },
+    {
+      "purpose": "any",
+      "sizes": "any",
+      "src": "/media/icon.svg",
+      "type": "image/svg+xml"
+    }
+  ],
+  "name": "Haku Chat",
+  "scope": "/",
+  "short_name": "Haku",
+  "start_url": "/",
+  "theme_color": "#faf9f6"
+}
