@@ -324,7 +324,7 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
     return toast("Open the Tailscale HTTPS address to use your microphone.");
   }
   const ctx = new AudioContext();
-  const session = live = {ctx, ready:false, received:0, sent:0, overlay:!!opts.overlay, interview:!!opts.interview, transcript:!!opts.transcript, turns:[], name:character.name, characterId:character.id};
+  const session = live = {ctx, ready:false, received:0, sent:0, overlay:!!opts.overlay, realistic:!!opts.realistic, interview:!!opts.interview, transcript:!!opts.transcript, turns:[], name:character.name, characterId:character.id};
   window.speechSynthesis?.cancel();
   utterance = null;
   // Keep the screen on during a call: when it turns off, the phone stops the microphone
@@ -369,11 +369,17 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
       const samples = new Int16Array(e.data);
       let power = 0;
       for (let i=0; i<samples.length; i+=8) power += (samples[i]/32768)**2;
-      $("micLevel").value = Math.min(1, 5*Math.sqrt(power/Math.ceil(samples.length/8)));
+      const rms = Math.sqrt(power/Math.ceil(samples.length/8));
+      $("micLevel").value = Math.min(1, 5*rms);
+      // Noise gate: Haru hears silence until the voice is louder than the room, and for
+      // 0.45 s after it drops, so the ends of words aren't clipped. Settings → background noise.
+      const gate = MIC_GATES[identity.micGate] ?? MIC_GATES.normal, now = performance.now();
+      if (rms >= gate) session.gateOpenUntil = now + 450;
+      const voice = !gate || now < (session.gateOpenUntil || 0);
       session.sent += e.data.byteLength / (2 * ctx.sampleRate);
       if (session.sent - session.received > 1.2) return hangup("The connection fell behind, so the call was ended. Try calling again.");
       if (session.questionMode === "record") session.questionChunks.push(e.data);
-      socket.send(session.questionMode ? new ArrayBuffer(e.data.byteLength) : e.data);
+      socket.send(session.questionMode || !voice ? new ArrayBuffer(e.data.byteLength) : e.data);
     };
     let next = 0, rate = 24000;
     socket.onmessage = e => {
@@ -387,6 +393,11 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
           const tick = () => {
             const left = CALL_SECONDS - Math.floor((Date.now() - session.startedAt) / 1000);
             $("liveStatus").textContent = "Haru connected · " + character.name + " · " + fmtLeft(left);
+            if (session.realistic) {
+              const s = Math.floor((Date.now() - session.startedAt) / 1000);
+              $("callStatus").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+              $("callClock").textContent = phoneClock();
+            }
           };
           tick(); session.clock = setInterval(tick, 1000);
         } else if (msg.type === "text") {
@@ -408,7 +419,7 @@ async function startLive(character = active(), incoming = false, opts = {}, retr
             session.timeout = setTimeout(() => {
               if (live !== session) return;
               hangup();
-              if (opts.overlay) { showCaller(character, false); $("overlayLive").append($("livePanel")); }
+              if (opts.overlay) { showCaller(character, false, opts.realistic); if (!opts.realistic) $("overlayLive").append($("livePanel")); }
               startLive(character, incoming, opts, true);
             }, 1200);
             return;
@@ -525,9 +536,28 @@ $("liveEnd").onclick = () => {
     if (live === s) { s.transcriptWarning = "The last answer may be incomplete."; hangup("Interview ended."); }
   }, 15000);
 };
-$("liveMute").onclick = () => {
+function toggleMute() {
   const track = live?.stream?.getAudioTracks()[0];
-  if (track) { track.enabled = !track.enabled; $("liveMute").textContent = track.enabled ? "Mute mic" : "Unmute mic"; }
+  if (!track) return;
+  track.enabled = !track.enabled;
+  $("liveMute").textContent = track.enabled ? "Mute mic" : "Unmute mic";
+  document.querySelector('#phoneControls [data-pc="mute"]')?.setAttribute("aria-pressed", String(!track.enabled));
+}
+$("liveMute").onclick = toggleMute;
+// The phone screen's other buttons only light up, like a real call screen's would.
+$("phoneControls").onclick = e => {
+  const b = e.target.closest(".pc");
+  if (!b) return;
+  if (b.dataset.pc === "mute") toggleMute();
+  else b.setAttribute("aria-pressed", String(b.getAttribute("aria-pressed") !== "true"));
+};
+$("phoneEnd").onclick = () => hangup();
+/* Background-noise gate for calls: RMS of the mic chunk (0..1) below which Haru gets silence. */
+const MIC_GATES = {off:0, light:.008, normal:.015, strong:.03};
+$("micGate").value = MIC_GATES[identity.micGate] === undefined ? "normal" : identity.micGate;
+$("micGate").onchange = () => {
+  identity.micGate = $("micGate").value;
+  localStorage.setItem("haru.identity", JSON.stringify(identity));
 };
 
 /* ---------- Interview rehearsal (stages 3 and 4) ---------- */

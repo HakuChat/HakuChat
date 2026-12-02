@@ -248,3 +248,46 @@ dialog input {background:var(--paper);margin-top:11px;}
   #welcome {margin-block:0;}.compose-foot {display:none;}.greeting-card {min-height:115px;}.mascot-art {min-height:122px;}
 }
 @media(prefers-reduced-motion:reduce) {#companion #voicePulse {animation:none;} * {scroll-behavior:auto!important;}}
+
+/* ---------- Fake calls: the phone's own call screen (iPhone or Android style) ---------- */
+#callOverlay.realistic {position:fixed;inset:0;z-index:1000;display:flex;flex-direction:column;overflow:hidden;
+  padding:max(10px,env(safe-area-inset-top)) 26px max(30px,env(safe-area-inset-bottom));
+  font-family:-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",system-ui,sans-serif;color:#fff;}
+#callOverlay.realistic.ios {background:radial-gradient(130% 80% at 50% 0%,#55595f 0%,#2b2d31 48%,#141518 100%);}
+#callOverlay.realistic.android {background:linear-gradient(#26272b,#121316);}
+/* The pretend status bar only shows when the browser's own bars are hidden. */
+#callOverlay.realistic .call-top {display:none;justify-content:space-between;font-size:.9rem;font-weight:600;padding:4px 8px 0;}
+:fullscreen #callOverlay.realistic .call-top {display:flex;}
+@media (display-mode: standalone), (display-mode: fullscreen) { #callOverlay.realistic .call-top {display:flex;} }
+#callOverlay.realistic .batt {display:inline-block;width:22px;height:11px;border:1.5px solid #fff;border-radius:3px;
+  vertical-align:-1px;margin-left:4px;background:linear-gradient(90deg,#fff 70%,transparent 70%) content-box;padding:1px;}
+#callOverlay.realistic .call-who {margin:9vh auto 0;text-align:center;}
+#callOverlay.realistic .call-label {margin:0 0 22px;font-size:.95rem;color:#ffffffb8;}
+#callOverlay.realistic .call-label:empty, #callOverlay.realistic .call-hint {display:none;}
+#callOverlay.realistic .avatar {display:grid;place-items:center;width:86px;height:86px;margin:0 auto 16px;border-radius:50%;
+  font-size:2.1rem;font-weight:500;color:#fff;background:linear-gradient(#a1a5ad,#6e727a);}
+#callOverlay.realistic.ios.ringing .avatar {display:none;}
+#callOverlay.realistic.android .avatar {background:#5f7fcf;width:96px;height:96px;}
+#callOverlay.realistic .call-who h1 {font-family:-apple-system,BlinkMacSystemFont,Roboto,"Segoe UI",system-ui,sans-serif;font-weight:400;font-size:2.5rem;line-height:1.1;letter-spacing:-.01em;margin:4px 0 6px;}
+#callOverlay.realistic .accept-btn {background:#30c552;color:#fff;}
+#callOverlay.realistic .end-btn, #callOverlay .phone-end .end-btn {background:#ff3b30;color:#fff;}
+#callOverlay.realistic.android .call-who h1 {font-size:2.2rem;}
+#callOverlay.realistic #callStatus {margin:0;font-size:1.1rem;color:#ffffffb8;font-variant-numeric:tabular-nums;}
+#callOverlay.realistic .ios-extras {margin-top:auto;margin-bottom:38px;justify-content:space-between;padding:0 20px;}
+#callOverlay.realistic .ios-extras button {background:none;border:0;color:#fff;font-size:.85rem;}
+#callOverlay.realistic .ios-extras .mini {width:48px;height:48px;background:#ffffff26;}
+#callOverlay.realistic .call-answer {margin-top:auto;justify-content:space-between;padding:0 14px;}
+#callOverlay.realistic .ios-extras[style*="flex"] ~ .call-answer {margin-top:0;}
+#callOverlay.realistic .call-answer .accept-btn, #callOverlay.realistic .call-answer .end-btn {width:76px;height:76px;}
+#callOverlay.realistic .call-cell .lbl {font-size:.95rem;color:#fff;}
+#callOverlay.realistic #overlayLive {display:none;}
+#callOverlay .phone-controls {display:grid;grid-template-columns:repeat(3,1fr);gap:24px 8px;justify-items:center;margin-top:auto;}
+#callOverlay .pc {display:flex;flex-direction:column;align-items:center;gap:8px;background:none;border:0;color:#fff;font-size:.8rem;}
+#callOverlay .pc-icon {display:grid;place-items:center;width:74px;height:74px;border-radius:50%;background:#ffffff26;}
+#callOverlay .pc svg {width:30px;height:30px;}
+#callOverlay .pc[aria-pressed="true"] .pc-icon {background:#fff;color:#141518;}
+#callOverlay.android .pc-icon {border-radius:26px;width:68px;height:68px;background:#ffffff1c;}
+#callOverlay .phone-end {display:flex;justify-content:center;margin-top:40px;}
+#callOverlay .phone-end .end-btn {width:76px;height:76px;border-radius:50%;background:#ff3b30;color:#fff;border:0;display:grid;place-items:center;}
+#callOverlay.android .phone-end .end-btn {width:104px;height:60px;border-radius:30px;}
+#callOverlay .phone-end svg {width:32px;height:32px;}
