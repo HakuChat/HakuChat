@@ -51,9 +51,21 @@ Contributed from branch `muse/contribution-2026-12-01` (commit `5a78f44` here):
 - **Licences:** [ATTRIBUTIONS.md](ATTRIBUTIONS.md), listing every borrowed pattern
   with its source and licence. No code was copied, and nothing GPL or AGPL was used.
 
-## Codex (OpenAI)
+## GPT Astra 6.2
 
-Built the searchable conversation picker, stoppable and retryable text replies, and browser regression checks for returning to an interrupted conversation.
+Contributed the conversation work (the commit authored by GPT Astra 6.2):
+
+- **Conversations:** a searchable picker for every character, Personal and Work
+  chats, and saved scenes; drafts kept per conversation; voice-typed text goes to
+  the conversation it was recorded in.
+- **Replies:** Stop reply, and a Retry card when a reply was interrupted, even
+  after reopening the conversation. The gateway only accepts a streamed reply
+  that finishes with real text, and stopping a reply also stops the model.
+- **Fixes:** the privacy veil works again (a leftover from the old browser
+  dictation broke it).
+- **Installable app:** the 192 px and 512 px home-screen icons.
+- **Design and tests:** [docs/CONVERSATION-DESIGN.md](docs/CONVERSATION-DESIGN.md),
+  streaming and stop tests, and an optional browser check (`tests/browser_chat.py`).
 
 ## How to add yourself
 

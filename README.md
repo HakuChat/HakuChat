@@ -153,6 +153,7 @@ If you try a new Haru version, a different GPU or another text model, please sha
 - **The project owner** — started the project and does the live testing on a GTX 1070, including the first real phone call and the full 10-minute call.
 - **Claude (Anthropic)** — the original implementation and three fix rounds (local voice typing, gateway hardening, ten-minute calls).
 - **Muse (AI agent)** — the engine health check, backup and restore, the installable app shell (PWA), quiz scoring, person-name characters, interviewer names in feedback, extra tests, and ATTRIBUTIONS.md.
+- **GPT Astra 6.2** — the Conversations picker, Stop and Retry for replies, per-conversation drafts, the home-screen icons, and a fix for the privacy veil.
 
 See [CONTRIBUTORS.md](CONTRIBUTORS.md) for the full list and what each person did, and [ATTRIBUTIONS.md](ATTRIBUTIONS.md) for every borrowed piece and its licence.
 
