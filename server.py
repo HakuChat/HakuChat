@@ -1,4 +1,5 @@
 import asyncio
+import importlib.util
 import json
 import os
 import sys
@@ -539,8 +540,33 @@ async def debrief(request):
     return web.json_response({"debrief": text})
 
 
+# Optional local add-on, kept outside this repo: a folder (HARU_ADDONS_DIR) with addon.py, whose
+# setup(app, gateway) may add routes, and addon.js, which the page loads. Nothing loads when unset.
+ADDONS_DIR = os.getenv("HARU_ADDONS_DIR", "")
+ADDON_JS = None
+
+
+def load_addon(app):
+    global ADDON_JS
+    if not ADDONS_DIR:
+        return
+    folder = Path(ADDONS_DIR)
+    if (folder / "addon.py").is_file():
+        spec = importlib.util.spec_from_file_location("haku_local_addon", folder / "addon.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        module.setup(app, sys.modules[__name__])
+    ADDON_JS = folder / "addon.js" if (folder / "addon.js").is_file() else None
+
+
+async def addons(request):
+    return web.json_response({"scripts": ["/addon.js"] if ADDON_JS else []})
+
+
 async def asset(request):
     name = request.path.strip("/") or "index.html"
+    if name == "addon.js" and ADDON_JS:
+        return web.FileResponse(ADDON_JS)
     if name not in {"index.html", "studio.css", "studio.js", "app.js", "capture.js", "mascot.js", "manifest.json", "sw.js",
                     "media/agent-face.svg", "media/agent-mouth.svg", "media/icon.svg",
                     "media/icon-192.png", "media/icon-512.png", "media/haku-still.webp", "media/haku-wave.mp4"}:
@@ -558,8 +584,9 @@ app = web.Application(middlewares=[guard], client_max_size=128*1024)
 app["warm_after"] = [0]
 app.cleanup_ctx.append(client)
 app.add_routes([web.post("/api/chat", chat), web.post("/api/question-audio", question_audio), web.post("/api/warm", warm_chat), web.post("/api/debrief", debrief),
-                web.get("/api/health", health),
-                web.get("/v1/dialogue", dialogue), web.get("/{asset:.*}", asset)])
+                web.get("/api/health", health), web.get("/api/addons", addons), web.get("/v1/dialogue", dialogue)])
+load_addon(app)  # before the catch-all file route, so add-on routes are reachable
+app.router.add_get("/{asset:.*}", asset)
 if __name__ == "__main__":
     if not PHONE:
         print("No phone address set: only this PC can open the app. See README step 4.", file=sys.stderr, flush=True)

@@ -314,6 +314,31 @@ class Gateway(unittest.IsolatedAsyncioTestCase):
                 await asyncio.gather(request, return_exceptions=True)
             await asyncio.wait_for(stopped.wait(), 3)
 
+    async def test_local_addon_loads_only_when_configured(self):
+        self.assertEqual((await (await self.client.get("/api/addons", headers=HOST)).json())["scripts"], [])
+        self.assertEqual(await self.status("GET", "/addon.js"), 404)
+        import tempfile
+        with tempfile.TemporaryDirectory() as folder:
+            Path(folder, "addon.py").write_text(
+                "from aiohttp import web\n"
+                "async def hello(request):\n    return web.json_response({'addon': True})\n"
+                "def setup(app, gateway):\n    app.router.add_get('/api/addon-hello', hello)\n")
+            Path(folder, "addon.js").write_text("window.addonLoaded = true;")
+            await self.client.close()
+            server.ADDONS_DIR = folder
+            fresh = server.web.Application(middlewares=[server.guard])
+            fresh["warm_after"] = [0]
+            fresh.cleanup_ctx.append(server.client)
+            server.load_addon(fresh)
+            fresh.router.add_get("/api/addons", server.addons)
+            fresh.router.add_get("/{asset:.*}", server.asset)
+            self.client = TestClient(TestServer(fresh))
+            await self.client.start_server()
+            self.assertEqual((await (await self.client.get("/api/addon-hello", headers=HOST)).json()), {"addon": True})
+            self.assertEqual((await (await self.client.get("/api/addons", headers=HOST)).json())["scripts"], ["/addon.js"])
+            self.assertEqual(await self.status("GET", "/addon.js"), 200)
+            self.assertEqual(await self.status("GET", "/addon.py"), 404)
+
     async def test_short_history_is_sent_whole(self):
         history = [{"role": "user", "content": "hi"}, {"role": "assistant", "content": "hello"}, {"role": "user", "content": "how are you?"}]
         async with self.client.post("/api/chat", headers=JSON, json={"mode": "chat", "persona": "Max", "messages": history}) as r:

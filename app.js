@@ -753,3 +753,8 @@ $("healthBtn").onclick = async () => {
   meta.textContent = "Text model: " + (health.textModel || "?") + " · Voice model: " + (health.voiceModel || "?") + " · Gateway up " + Math.round(health.uptimeSeconds || 0) + "s.";
   list.append(meta);
 };
+
+/* Local add-on: if the PC has one (HARU_ADDONS_DIR, never in this repo), load its script. */
+fetch("/api/addons").then(r => r.ok ? r.json() : {}).then(({scripts = []}) => {
+  for (const src of scripts) document.body.append(Object.assign(document.createElement("script"), {src}));
+}).catch(() => {});
